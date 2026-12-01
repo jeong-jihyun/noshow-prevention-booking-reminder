@@ -10,6 +10,10 @@ import Waitlist from './screens/Waitlist'
 import WaitForm from './screens/WaitForm'
 import Offer from './screens/Offer'
 import { api } from './api'
+import { ShopProvider, ShopSwitch } from './shop'
+import { Customers, CustomerDetailView } from './screens/Customers'
+import Board from './screens/Board'
+import { Icon as Ic } from './icons'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
 export const TABS = [
@@ -22,13 +26,14 @@ export const TABS = [
 ] as const
 export type TabId = (typeof TABS)[number]['id']
 
-type Route = { tab: TabId; sub: string[]; query: URLSearchParams }
+type Route = { tab: TabId; sub: string[]; query: URLSearchParams; join?: number }
 const parse = (): Route => {
   const raw = location.hash.replace(/^#\/?/, '')
   const [path, qs = ''] = raw.split('?')
   const [first, ...sub] = path.split('/').filter(Boolean)
   const tab = (TABS.find(t => t.id === first)?.id ?? 'home') as TabId
-  return { tab, sub, query: new URLSearchParams(qs) }
+  const join = first === 'status' || first === 'join' ? Number(sub[0]) || 1 : undefined
+  return { tab, sub, query: new URLSearchParams(qs), join }
 }
 
 export default function App() {
@@ -44,7 +49,10 @@ export default function App() {
   const go = (id: TabId) => { location.hash = id; window.scrollTo(0, 0) }
   const cur = TABS.find(t => t.id === tab)!
 
+  // 손님용 대기 현황판 (매장 화면·하단 탭 없이, 보기만)
+  if (route.join) return <main className="main solo"><Board shopId={route.join} /></main>
   return (
+    <ShopProvider>
     <div className="app">
       <nav className="tabbar" aria-label="주 메뉴">
         <div className="brand"><img src="/icon.svg" alt="" />노쇼제로</div>
@@ -56,12 +64,14 @@ export default function App() {
       </nav>
       <main className="main">
         <div className={`page ${route.sub.length ? 'push' : ''}`} key={location.hash}>
-          {route.sub.length === 0 && <header className="topbar"><h1><span className="shop">예시 헤어샵</span>{cur.label}</h1></header>}
+          {route.sub.length === 0 && <header className="topbar"><h1><ShopSwitch />{cur.label}</h1>
+            {tab === 'appts' && <button className="ibtn labeled" onClick={() => { location.hash = 'appts/customers' }} aria-label="손님 명부"><Ic name="users" /><span>손님</span></button>}</header>}
           <Screen r={route} cur={cur} />
         </div>
         <Toaster />
       </main>
     </div>
+    </ShopProvider>
   )
 }
 
@@ -69,7 +79,8 @@ function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
   if (r.tab === 'home') return <Home />
   if (r.tab === 'appts') {
     const [a, b] = r.sub
-    if (a === 'new') return <AppointmentForm presetDate={r.query.get('date') || undefined} />
+    if (a === 'new') return <AppointmentForm presetDate={r.query.get('date') || undefined} preset={r.query} />
+    if (a === 'customers') return b ? <CustomerDetailView k={b} /> : <Customers />
     if (a && /^\d+$/.test(a)) return b === 'edit' ? <AppointmentForm id={Number(a)} /> : <AppointmentDetail id={Number(a)} />
     return <Appointments />
   }

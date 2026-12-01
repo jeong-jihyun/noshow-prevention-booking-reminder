@@ -2,15 +2,20 @@
 export const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
 
 export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' | 'noshow'
+export type Shop = { id: number; name: string; industry: 'clinic' | 'salon' | 'etc'; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number }
 export type Appt = {
-  id: number; customerName: string; phone?: string; phoneMasked: string; slotAt: string
-  status: Status; note: string; cancelReason?: string; createdAt: string; updatedAt: string
+  id: number; shopId: number; service: string; staff: string; customerName: string; phone?: string; phoneMasked: string; slotAt: string
+  status: Status; note: string; cancelReason?: string; consentAt?: string | null; createdAt: string; updatedAt: string
   reminders?: { hours: number; sentAt: string }[]
 }
 export type WStatus = 'waiting' | 'offered' | 'accepted' | 'declined' | 'expired'
-export type WEntry = { id: number; customerName: string; phoneMasked: string; slotAt: string; status: WStatus; offerExpiresAt: string | null; order?: number; message?: string; createdAt: string }
-export type WGroup = { slotAt: string; slotFree: boolean; entries: WEntry[] }
-export type Offer = WEntry & { offerValidMinutes: number; next: WEntry[] }
+export type WEntry = { id: number; shopId: number; customerName: string; phoneMasked: string; date: string; timeFrom: string; timeTo: string; service: string; staff: string; slotAt: string; status: WStatus; offeredSlot: string | null; offeredStaff: string | null; offerExpiresAt: string | null; order?: number; message?: string; createdAt: string }
+export type WGroup = { date: string; entries: WEntry[] }
+export type Offer = WEntry & { offerValidMinutes: number; staffLabel: string; serviceLabel: string; next: WEntry[] }
+export type Summary = { today: string; waitingToday: number; waitingAll: number; offering: number; filledToday: number; openSlots: number }
+export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; noshow: number; noshowRate: number | null; lastVisit: string | null; lastActivity: string }
+export type CustomerDetail = Customer & { phone: string; appointmentsList: Appt[]; waitlistList: WEntry[] }
+export type PublicBoard = { shop: { id: number; name: string; industry: string }; today: string; waitingToday: number; offeringToday: number; filledToday: number; waitingAll: number; days: { date: string; waiting: number; offering: number }[]; updatedAt: string }
 export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
 
 export class ApiErr extends Error {
@@ -40,21 +45,26 @@ export const api = {
     return req<Appt[]>(`/api/v1/appointments?${s}`)
   },
   get: (id: number) => req<Appt>(`/api/v1/appointments/${id}`),
-  create: (b: { customerName: string; phone: string; slotAt: string; note: string }) =>
+  shops: () => req<Shop[]>('/api/v1/shops'),
+  create: (b: { shopId: number; customerName: string; phone: string; slotAt: string; service: string; staff: string; note: string; consent: boolean }) =>
     req<Appt>('/api/v1/appointments', { method: 'POST', body: JSON.stringify(b) }),
   confirm: (id: number) => req<Appt>(`/api/v1/appointments/${id}/confirm`, { method: 'POST' }),
   cancel: (id: number, reason: string) => req<Appt>(`/api/v1/appointments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   complete: (id: number) => req<Appt>(`/api/v1/appointments/${id}/complete`, { method: 'POST' }),
   noshow: (id: number) => req<Appt>(`/api/v1/appointments/${id}/noshow`, { method: 'POST' }),
-  waitList: () => req<WGroup[]>('/api/v1/waitlist'),
-  waitJoin: (b: { customerName: string; phone: string; slotAt: string }) => req<WEntry>('/api/v1/waitlist', { method: 'POST', body: JSON.stringify(b) }),
+  waitList: (shopId: number) => req<WGroup[]>(`/api/v1/waitlist?shopId=${shopId}`),
+  waitSummary: (shopId: number) => req<Summary>(`/api/v1/waitlist/summary?shopId=${shopId}`),
+  waitJoin: (b: { shopId: number; customerName: string; phone: string; date: string; timeFrom: string; timeTo: string; service: string; staff: string; consent: boolean }) => req<WEntry>('/api/v1/waitlist', { method: 'POST', body: JSON.stringify(b) }),
   waitLeave: (id: number) => req<WEntry>(`/api/v1/waitlist/${id}/cancel`, { method: 'POST' }),
-  offerNow: (slotAt: string) => req<WEntry>('/api/v1/waitlist/offers', { method: 'POST', body: JSON.stringify({ slotAt }) }),
+  offerNow: (b: { shopId: number; slotAt: string; staff: string; waitlistId?: number }) => req<WEntry>('/api/v1/waitlist/offers', { method: 'POST', body: JSON.stringify(b) }),
   offer: (id: number) => req<Offer>(`/api/v1/waitlist/offers/${id}`),
   accept: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/accept`, { method: 'POST' }),
   decline: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/decline`, { method: 'POST' }),
+  customers: (shopId: number, q: string) => req<Customer[]>(`/api/v1/customers?shopId=${shopId}&q=${encodeURIComponent(q)}`),
+  customer: (shopId: number, key: string) => req<CustomerDetail>(`/api/v1/customers/${key}?shopId=${shopId}`),
+  pubBoard: (shopId: number) => req<PublicBoard>(`/api/v1/public/shops/${shopId}/status`),
   tick: () => req<{ now: string; noshowMarked: number }>('/api/v1/jobs/tick', { method: 'POST' }),
-  update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; note: string }>) =>
+  update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; service: string; staff: string; note: string }>) =>
     req<Appt>(`/api/v1/appointments/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
 }
 

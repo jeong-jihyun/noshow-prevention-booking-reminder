@@ -46,7 +46,7 @@ def confirm(appt_id: int):
 def cancel(appt_id: int, body: CancelIn | None = None):
     reason = ((body.reason if body else "") or "").strip()[:100]
     r, offer = _move(appt_id, ("booked", "confirmed"), "cancelled", "확인대기·예약확정 상태만 취소할 수 있어요",
-                     ", cancel_reason=%s", (reason,), after=lambda c, r: offer_next(c, r["slot"]))
+                     ", cancel_reason=%s", (reason,), after=lambda c, r: offer_next(c, r["shop_id"], r["staff"], r["slot"]))
     return {"data": out(r, full_phone=True), "meta": {"offer": offer}}  # 같은 시간 첫 대기자에게 자동 제안 (core._offer_next)
 
 
@@ -73,5 +73,6 @@ def tick():
         e = expire_due(c)
         # 시간이 지난 제안·대기는 정리 (지난 시간은 제안하지 않는다)
         c.execute("update appts set status='cancelled', status_changed_at=now(), updated_at=now(), cancel_reason='시간 지남' where status='offered' and slot <= %s", (now,))
-        c.execute("update waitlist set status='expired' where status in ('waiting','offered') and slot <= %s", (now,))
+        c.execute("update waitlist set status='expired' where status='waiting' and wait_date || ' ' || time_to <= %s", (now,))
+        c.execute("update waitlist set status='expired' where status='offered' and offered_slot <= %s", (now,))
     return {"data": {"now": now, "noshowMarked": n, "offersExpired": e}, "meta": {}}

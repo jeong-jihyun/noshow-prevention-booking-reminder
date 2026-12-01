@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, dayLabel, todayKst, STATUS, type Appt, type Status } from '../api'
 import { Icon } from '../icons'
 import { Badge, ErrorBox, nav, Skeleton } from '../ui'
+import { useShop } from '../shop'
 
 /* UI-02 예약 목록: 날짜 스트립 + 상태 필터 + 검색 + 카드 */
 const FILTERS: (['all', string] | [Status, string])[] = [['all', '전체'], ...(Object.keys(STATUS) as Status[]).map(s => [s, STATUS[s].label] as [Status, string])]
 const LINE: Record<Status, string> = { booked: 'var(--border)', confirmed: 'var(--primary)', offered: 'var(--warning)', done: 'var(--success)', noshow: 'var(--danger)', cancelled: 'var(--border)' }
 
 export default function Appointments() {
+  const { shop } = useShop()
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => todayKst(i - 1)), [])
   const [date, setDate] = useState(() => sessionStorage.getItem('appts.date') || todayKst())
   const [filter, setFilter] = useState<'all' | Status>('all')
@@ -15,12 +17,14 @@ export default function Appointments() {
   const [st, setSt] = useState<{ kind: 'loading' } | { kind: 'ok'; rows: Appt[] } | { kind: 'err'; msg: string }>({ kind: 'loading' })
 
   const load = useCallback(async () => {
+    if (!shop) return
     setSt({ kind: 'loading' })
     try {
-      const r = await api.list(q.trim() ? { q: q.trim(), pageSize: 100 } : { dateFrom: date, dateTo: date, pageSize: 100 })
+      const base = { shopId: shop.id, pageSize: 100 }
+      const r = await api.list(q.trim() ? { ...base, q: q.trim() } : { ...base, dateFrom: date, dateTo: date })
       setSt({ kind: 'ok', rows: r.data })
     } catch (e) { setSt({ kind: 'err', msg: (e as Error).message }) }
-  }, [date, q])
+  }, [date, q, shop])
 
   useEffect(() => { const t = setTimeout(load, q ? 300 : 0); return () => clearTimeout(t) }, [load, q])
   useEffect(() => { try { sessionStorage.setItem('appts.date', date) } catch { /* 저장 안 돼도 동작 */ } }, [date])
@@ -70,7 +74,7 @@ export default function Appointments() {
         <button key={a.id} className="card appt tap" onClick={() => nav(`appts/${a.id}`)}>
           <div className="tm"><b>{a.slotAt.slice(11)}</b><span>{dayLabel(a.slotAt.slice(0, 10)).md}</span></div>
           <i className="vl" style={{ background: LINE[a.status] }} />
-          <div className="bd"><b>{a.customerName}</b><p>{a.phoneMasked}{a.note ? ` · ${a.note}` : ''}</p></div>
+          <div className="bd"><b>{a.customerName}</b><p>{[a.service, a.staff && `${a.staff}`, a.phoneMasked].filter(Boolean).join(' · ')}</p></div>
           <Badge s={a.status} />
         </button>
       ))}

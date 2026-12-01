@@ -1,6 +1,6 @@
 """예약 API (docs API 설계서 3장). 규칙은 noshow/core.py 와 같다.
 - 이름 필수, 휴대폰 01[016789]-XXXX-XXXX, 시간 YYYY-MM-DD HH:MM  (core._check)
-- 같은 시간에 활성 예약(booked/confirmed/offered)은 1건  (core.add → '이미 예약된 시간입니다')
+- 같은 시간 활성 예약(booked/confirmed/offered) 1건 — 5단계 보완: 매장+담당자별 1건 (담당자 없는 매장은 매장별 1건)
 """
 from datetime import datetime
 from typing import Optional
@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from noshow import core
 from . import db
 from .errors import ApiError
+from .shops import check_items, get_shop
 
 router = APIRouter(prefix="/api/v1/appointments", tags=["예약"])
 ACTIVE = ("booked", "confirmed", "offered")
@@ -20,16 +21,22 @@ EDITABLE = ("booked", "confirmed")
 
 
 class ApptIn(BaseModel):
+    shopId: int = 1
     customerName: str
     phone: str
     slotAt: str
+    service: str = ""
+    staff: str = ""
     note: str = ""
+    consent: bool = False
 
 
 class ApptPatch(BaseModel):
     customerName: Optional[str] = None
     phone: Optional[str] = None
     slotAt: Optional[str] = None
+    service: Optional[str] = None
+    staff: Optional[str] = None
     note: Optional[str] = None
 
 
@@ -44,8 +51,9 @@ def norm_phone(p: str) -> str:
 
 
 def out(r: dict, full_phone: bool = False) -> dict:
-    o = {"id": r["id"], "customerName": r["name"], "phoneMasked": mask(r["phone"]), "slotAt": r["slot"],
+    o = {"id": r["id"], "shopId": r.get("shop_id", 1), "customerName": r["name"], "service": r.get("service", ""), "staff": r.get("staff", ""), "phoneMasked": mask(r["phone"]), "slotAt": r["slot"],
          "status": r["status"], "note": r["memo"], "cancelReason": r.get("cancel_reason", ""),
+         "consentAt": r["consent_at"].isoformat(timespec="seconds") if r.get("consent_at") else None,
          "createdAt": r["created_at"].isoformat(timespec="seconds"), "updatedAt": r["updated_at"].isoformat(timespec="seconds")}
     if full_phone:
         o["phone"] = r["phone"]
@@ -72,10 +80,20 @@ def slot_taken() -> ApiError:
     return ApiError(409, "SLOT_ALREADY_BOOKED", "이미 예약된 시간입니다", {"slotAt": "이미 예약된 시간입니다. 대기자로 등록할 수 있어요"})
 
 
+def items_or_raise(c, shop_id: int, service: str, staff: str) -> dict:
+    sh = get_shop(c, shop_id)
+    fe = check_items(sh, service, staff)
+    if fe:
+        raise ApiError(400, "VALIDATION_ERROR", "입력값을 확인해 주세요", fe)
+    return sh
+
+
 @router.get("")
-def list_appts(dateFrom: Optional[str] = None, dateTo: Optional[str] = None, status: Optional[str] = None,
+def list_appts(shopId: int = 1, staff: Optional[str] = None, dateFrom: Optional[str] = None, dateTo: Optional[str] = None, status: Optional[str] = None,
                q: Optional[str] = None, page: int = Query(1, ge=1), pageSize: int = Query(20, ge=1, le=100)):
-    where, args = [], []
+    where, args = ["shop_id = %s"], [shopId]
+    if staff is not None:
+        where.append("staff = %s"); args.append(staff)
     if dateFrom:
         where.append("slot >= %s"); args.append(dateFrom[:10] + " 00:00")
     if dateTo:
@@ -87,7 +105,7 @@ def list_appts(dateFrom: Optional[str] = None, dateTo: Optional[str] = None, sta
         where.append("status = any(%s)"); args.append(sts)
     if q:
         where.append("(name ilike %s or replace(phone,'-','') like %s)"); args += [f"%{q}%", f"%{q.replace('-', '')}%"]
-    w = ("where " + " and ".join(where)) if where else ""
+    w = "where " + " and ".join(where)
     with db.tx() as c:
         total = c.execute(f"select count(*) n from appts {w}", args).fetchone()["n"]
         rows = c.execute(f"select * from appts {w} order by slot, id limit %s offset %s", args + [pageSize, (page - 1) * pageSize]).fetchall()
@@ -98,10 +116,13 @@ def list_appts(dateFrom: Optional[str] = None, dateTo: Optional[str] = None, sta
 def create_appt(body: ApptIn):
     phone = norm_phone(body.phone)
     validate(body.customerName, phone, body.slotAt)
+    if not body.consent:
+        raise ApiError(400, "CONSENT_REQUIRED", "손님의 개인정보·문자 수신 동의를 받아야 등록할 수 있어요", {"consent": "동의를 받고 체크해 주세요"})
     try:
         with db.tx() as c:
-            r = c.execute("insert into appts(name,phone,slot,memo) values(%s,%s,%s,%s) returning *",
-                          (body.customerName.strip(), phone, body.slotAt, body.note.strip())).fetchone()
+            items_or_raise(c, body.shopId, body.service, body.staff)
+            r = c.execute("insert into appts(shop_id,name,phone,slot,service,staff,memo,consent_at) values(%s,%s,%s,%s,%s,%s,%s,now()) returning *",
+                          (body.shopId, body.customerName.strip(), phone, body.slotAt, body.service, body.staff, body.note.strip())).fetchone()
     except psycopg.errors.UniqueViolation:
         raise slot_taken()
     return {"data": out(r, full_phone=True), "meta": {}}
@@ -135,9 +156,12 @@ def patch_appt(appt_id: int, body: ApptPatch):
             phone = norm_phone(body.phone) if body.phone is not None else r["phone"]
             slot = body.slotAt if body.slotAt is not None else r["slot"]
             memo = body.note.strip() if body.note is not None else r["memo"]
+            service = body.service if body.service is not None else r["service"]
+            staff = body.staff if body.staff is not None else r["staff"]
             validate(name, phone, slot)
-            r = c.execute("update appts set name=%s, phone=%s, slot=%s, memo=%s, updated_at=now() where id=%s returning *",
-                          (name.strip(), phone, slot, memo, appt_id)).fetchone()
+            items_or_raise(c, r["shop_id"], service, staff)
+            r = c.execute("update appts set name=%s, phone=%s, slot=%s, service=%s, staff=%s, memo=%s, updated_at=now() where id=%s returning *",
+                          (name.strip(), phone, slot, service, staff, memo, appt_id)).fetchone()
     except psycopg.errors.UniqueViolation:
         raise slot_taken()
     return {"data": out(r, full_phone=True), "meta": {}}

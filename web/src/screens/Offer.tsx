@@ -33,7 +33,8 @@ export default function Offer({ id }: { id: number }) {
   const bar = <SubBar title="빈자리 제안" onBack={() => back('wait')} />
   if (err) return <>{bar}<ErrorBox msg={err} onRetry={load} /></>
   if (!o) return <>{bar}<Skeleton n={2} /></>
-  const l = dayLabel(o.slotAt.slice(0, 10))
+  const slot = o.offeredSlot || o.slotAt
+  const l = dayLabel(slot.slice(0, 10))
   const total = o.offerValidMinutes * 60
   const C = 2 * Math.PI * 70
   const live = o.status === 'offered' && remain !== 0
@@ -42,7 +43,7 @@ export default function Offer({ id }: { id: number }) {
     <>
       {bar}
       <div className="card center">
-        <p className="muted">{l.md}({l.wd}) {o.slotAt.slice(11)} 자리</p>
+        <p className="muted">{l.md}({l.wd}) {slot.slice(11)}{o.offeredStaff ? ` · ${o.offeredStaff} ${o.staffLabel}` : ''} 자리</p>
         {o.status === 'offered' ? (
           <div className="ring" role="timer" aria-label={`남은 시간 ${fmt(remain ?? 0)}`}>
             <svg viewBox="0 0 160 160" width="160" height="160" aria-hidden="true">
@@ -53,7 +54,7 @@ export default function Offer({ id }: { id: number }) {
             <div className="rc"><b>{fmt(remain ?? 0)}</b><span>남음 · {o.offerExpiresAt?.slice(11, 16)}까지</span></div>
           </div>
         ) : <div style={{ margin: '18px 0' }}><span className={`badge ${WSTATUS[o.status].cls}`}>{WSTATUS[o.status].label}</span></div>}
-        <b className="who">{o.customerName}</b><p className="muted">{o.phoneMasked}</p>
+        <b className="who">{o.customerName}</b><p className="muted">{o.phoneMasked}{o.service ? ` · ${o.service}` : ''} · 원하는 시간 {o.timeFrom}~{o.timeTo}</p>
       </div>
 
       {o.message && <>
@@ -71,8 +72,8 @@ export default function Offer({ id }: { id: number }) {
 
       <h2 className="sec">다음 대기자</h2>
       <div className="card">
-        {o.next.length === 0 ? <p className="muted">남은 대기자가 없어요</p> : o.next.map(n => (
-          <div key={n.id} className="wrow"><span className="no">{n.order}</span><div className="nm"><b>{n.customerName}</b><p>{n.phoneMasked}</p></div><span className="badge s-booked">대기</span></div>
+        {o.next.length === 0 ? <p className="muted">이 자리에 맞는 다음 대기자가 없어요</p> : o.next.map(n => (
+          <div key={n.id} className="wrow"><span className="no">{n.order}</span><div className="nm"><b>{n.customerName}</b><p>{n.timeFrom}~{n.timeTo} · {n.staff || '아무나'}</p></div><span className="badge s-booked">대기</span></div>
         ))}
       </div>
     </>

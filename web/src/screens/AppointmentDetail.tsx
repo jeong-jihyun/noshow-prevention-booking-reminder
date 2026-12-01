@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, ApiErr, dayLabel, nowSlot, type Appt } from '../api'
 import { Icon } from '../icons'
 import { back, Badge, ErrorBox, nav, Sheet, Skeleton, SubBar, toast } from '../ui'
+import { useShop } from '../shop'
 
 /* UI-03 예약 상세 + 4단계 상태 처리
    확인대기: 취소 · 확인 · 방문완료 / 예약확정: 취소 · 방문완료
@@ -9,6 +10,7 @@ import { back, Badge, ErrorBox, nav, Sheet, Skeleton, SubBar, toast } from '../u
 const REASONS = ['손님 요청', '연락 안 됨', '매장 사정', '중복 예약']
 
 export default function AppointmentDetail({ id }: { id: number }) {
+  const { shops } = useShop()
   const [a, setA] = useState<Appt | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [sheet, setSheet] = useState<null | 'cancel' | 'noshow'>(null)
@@ -44,8 +46,13 @@ export default function AppointmentDetail({ id }: { id: number }) {
     <>
       {bar}
       <div className="card">
-        <div className="dhead"><div><b>{a.customerName}</b>{a.phone && <a href={`tel:${tel}`} className="tel"><Icon name="phone" />{a.phone}</a>}</div><Badge s={a.status} /></div>
+        <div className="dhead"><div><button className="namelink" onClick={() => a.phone && nav(`appts/customers/${a.phone.replace(/-/g, '')}`)}>{a.customerName}<Icon name="chev" /></button>{a.phone && <a href={`tel:${tel}`} className="tel"><Icon name="phone" />{a.phone}</a>}</div><Badge s={a.status} /></div>
         <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}{past && active ? ' · 시간 지남' : ''}</b></div>
+        {(() => { const sh = shops.find(x => x.id === a.shopId); return <>
+          <div className="row"><span>매장</span><b>{sh?.name ?? '-'}</b></div>
+          {a.service && <div className="row"><span>{sh?.serviceLabel ?? '항목'}</span><b>{a.service}</b></div>}
+          {a.staff && <div className="row"><span>{sh?.staffLabel ?? '담당'}</span><b>{a.staff}</b></div>}
+        </> })()}
         <div className="row"><span>메모</span><b>{a.note || '없음'}</b></div>
         {a.status === 'cancelled' && <div className="row"><span>취소 사유</span><b>{a.cancelReason || '사유 없음'}</b></div>}
         <div className="row"><span>등록</span><b>{a.createdAt.replace('T', ' ').slice(0, 16)}</b></div>

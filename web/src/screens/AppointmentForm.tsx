@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { api, ApiErr, hyphen, PHONE_RE, todayKst, type Appt } from '../api'
 import { Icon } from '../icons'
 import { back, ErrorBox, nav, Skeleton, SubBar, toast } from '../ui'
+import { Chips, useShop } from '../shop'
 
 /* UI-03 예약 등록/수정 폼 — 폰 기본 날짜·시간 선택기 사용 (docs 디자인 시스템 4장) */
-type F = { customerName: string; phone: string; date: string; time: string; note: string }
+type F = { customerName: string; phone: string; date: string; time: string; service: string; staff: string; note: string }
 type Touched = Partial<Record<keyof F, boolean>>
 
-function check(f: F) {
+function check(f: F, needStaff: boolean, staffLabel: string) {
   const e: Partial<Record<keyof F | 'slotAt', string>> = {}
+  if (needStaff && !f.staff) e.staff = `${staffLabel}를 골라 주세요`
   if (!f.customerName.trim()) e.customerName = '이름을 입력해 주세요'
   if (!PHONE_RE.test(f.phone)) e.phone = '010-0000-0000 형식으로 입력해 주세요'
   if (!f.date) e.date = '날짜를 골라 주세요'
@@ -16,48 +18,56 @@ function check(f: F) {
   return e
 }
 
-export default function AppointmentForm({ id, presetDate }: { id?: number; presetDate?: string }) {
+export default function AppointmentForm({ id, presetDate, preset }: { id?: number; presetDate?: string; preset?: URLSearchParams }) {
   const edit = id !== undefined
-  const [f, setF] = useState<F>({ customerName: '', phone: '', date: presetDate || todayKst(), time: '', note: '' })
+  const { shop } = useShop()
+  const [f, setF] = useState<F>({ customerName: preset?.get('name') || '', phone: preset?.get('phone') || '', date: presetDate || todayKst(), time: '', service: '', staff: '', note: '' })
   const [orig, setOrig] = useState<Appt | null>(null)
   const [loadErr, setLoadErr] = useState<string | null>(null)
   const [touched, setTouched] = useState<Touched>({})
   const [serverErr, setServerErr] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [taken, setTaken] = useState<{ time: string; name: string; id: number }[]>([])
+  const [consent, setConsent] = useState(false)
+  const [consentTouched, setConsentTouched] = useState(false)
+  const [taken, setTaken] = useState<{ time: string; name: string; id: number; staff: string }[]>([])
+  const shopId = orig?.shopId ?? shop?.id
+  const sh = useShop().shops.find(x => x.id === shopId) ?? shop
 
   useEffect(() => {
     if (!edit) return
     api.get(id).then(r => {
       const a = r.data
       setOrig(a)
-      setF({ customerName: a.customerName, phone: a.phone || '', date: a.slotAt.slice(0, 10), time: a.slotAt.slice(11), note: a.note })
+      setF({ customerName: a.customerName, phone: a.phone || '', date: a.slotAt.slice(0, 10), time: a.slotAt.slice(11), service: a.service, staff: a.staff, note: a.note })
     }).catch(e => setLoadErr((e as Error).message))
   }, [edit, id])
 
   // 고른 날짜에 이미 잡힌 시간 (활성 예약만) — 저장 전에 미리 보여 준다
   useEffect(() => {
-    if (!f.date) return
+    if (!f.date || !shopId) return
     let alive = true
-    api.list({ dateFrom: f.date, dateTo: f.date, status: 'booked,confirmed,offered', pageSize: 100 })
-      .then(r => alive && setTaken(r.data.filter(a => a.id !== id).map(a => ({ time: a.slotAt.slice(11), name: a.customerName, id: a.id }))))
+    api.list({ shopId, dateFrom: f.date, dateTo: f.date, status: 'booked,confirmed,offered', pageSize: 100 })
+      .then(r => alive && setTaken(r.data.filter(a => a.id !== id).map(a => ({ time: a.slotAt.slice(11), name: a.customerName, id: a.id, staff: a.staff }))))
       .catch(() => alive && setTaken([]))
     return () => { alive = false }
-  }, [f.date, id])
+  }, [f.date, id, shopId])
 
-  const errs = check(f)
-  const clash = taken.find(t => t.time === f.time)
+  const needStaff = !!sh && sh.staff.length > 0
+  const errs = check(f, needStaff, sh?.staffLabel ?? '담당자')
+  const mine = needStaff ? taken.filter(t => t.staff === f.staff) : taken  // 담당자별 1건
+  const clash = (!needStaff || f.staff) ? mine.find(t => t.time === f.time) : undefined
   const set = (k: keyof F, v: string) => { setF(p => ({ ...p, [k]: v })); setServerErr(p => { const n = { ...p }; delete n[k]; if (k === 'date' || k === 'time') delete n.slotAt; return n }) }
   const show = (k: keyof F) => (touched[k] && errs[k]) || serverErr[k] || ((k === 'time') && serverErr.slotAt) || ''
-  const valid = Object.keys(errs).length === 0 && !clash
+  const consentErr = !edit && !consent ? '손님 동의를 받고 체크해 주세요' : ''
+  const valid = Object.keys(errs).length === 0 && !clash && !consentErr
 
   async function save() {
-    setTouched({ customerName: true, phone: true, date: true, time: true })
+    setTouched({ customerName: true, phone: true, date: true, time: true, staff: true }); setConsentTouched(true)
     if (!valid) return
     setBusy(true)
-    const body = { customerName: f.customerName.trim(), phone: f.phone, slotAt: `${f.date} ${f.time}`, note: f.note.trim() }
+    const body = { customerName: f.customerName.trim(), phone: f.phone, slotAt: `${f.date} ${f.time}`, service: f.service, staff: f.staff, note: f.note.trim() }
     try {
-      const r = edit ? await api.update(id, body) : await api.create(body)
+      const r = edit ? await api.update(id, body) : await api.create({ ...body, shopId: shopId!, consent })
       try { sessionStorage.setItem('appts.date', f.date) } catch { /* 무시 */ }
       toast(edit ? '예약을 고쳤어요' : '예약을 저장했어요 · 24시간·2시간 전 알림 대상이 됩니다')
       nav(`appts/${r.data.id}`)
@@ -106,10 +116,19 @@ export default function AppointmentForm({ id, presetDate }: { id?: number; prese
         </div>
       </div>
 
-      {taken.length > 0 && (
+      {sh && sh.services.length > 0 && (
+        <div className="field"><label>{sh.serviceLabel} <span className="opt">선택</span></label>
+          <Chips items={sh.services} value={f.service} onChange={v => set('service', f.service === v ? '' : v)} label={sh.serviceLabel} /></div>
+      )}
+      {needStaff && (
+        <div className="field"><label>{sh!.staffLabel} <em>*</em></label>
+          <Chips items={sh!.staff} value={f.staff} onChange={v => set('staff', v)} label={sh!.staffLabel} error={show('staff')} /></div>
+      )}
+
+      {mine.length > 0 && (!needStaff || f.staff) && (
         <div className="taken" aria-live="polite">
-          <b><Icon name="clock" />이 날 이미 잡힌 시간</b>
-          <div>{taken.sort((a, b) => a.time.localeCompare(b.time)).map(t => <span key={t.id} className={t.time === f.time ? 'hit' : ''}>{t.time}</span>)}</div>
+          <b><Icon name="clock" />{needStaff ? `${f.staff} ${sh!.staffLabel}의 ` : '이 날 '}이미 잡힌 시간</b>
+          <div>{[...mine].sort((a, b) => a.time.localeCompare(b.time)).map(t => <span key={t.id} className={t.time === f.time ? 'hit' : ''}>{t.time}</span>)}</div>
         </div>
       )}
 
@@ -120,9 +139,20 @@ export default function AppointmentForm({ id, presetDate }: { id?: number; prese
         <p className="msg hint">{f.note.length}/200</p>
       </div>
 
+      {!edit && <>
+        <label className={`consent ${consentTouched && consentErr ? 'err' : ''}`}>
+          <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+          <span><b>[필수] 손님에게 개인정보 수집·문자 수신 동의를 받았어요</b><br />
+            이름·휴대폰·예약 일시를 예약 알림과 빈자리 안내 문자에만 써요. 동의한 시각이 함께 저장돼요.<br />
+            <em>※ 법적 문구는 매장이 검토해 확정해야 해요 (설계 단계 안내문)</em></span>
+        </label>
+        <p className="msg">{consentTouched ? consentErr : ''}</p>
+      </>}
+      {edit && orig?.consentAt && <p className="msg hint" style={{ textAlign: 'left' }}>동의 받음 · {orig.consentAt.replace('T', ' ').slice(0, 16)}</p>}
+
       <div className="dock">
         {clash
-          ? <button type="button" className="btn ghost wide" onClick={() => nav(`wait/new?${new URLSearchParams({ name: f.customerName, phone: f.phone, date: f.date, time: f.time })}`)}>이 시간 대기자로 등록</button>
+          ? <button type="button" className="btn ghost wide" onClick={() => nav(`wait/new?${new URLSearchParams({ name: f.customerName, phone: f.phone, date: f.date, time: f.time, staff: f.staff, service: f.service })}`)}>이 시간 대기자로 등록</button>
           : <button type="submit" className="btn pri wide" disabled={busy}>{busy ? '저장 중…' : edit ? '수정 저장' : '예약 저장'}</button>}
       </div>
     </form>

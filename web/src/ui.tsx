@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './icons'
 import { STATUS, type Status } from './api'
 
@@ -51,14 +52,14 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [open, onClose])
-  return (
+  // 화면 전환 애니메이션 안에 갇히지 않게 body 바로 아래에 그린다 (+ 버튼 위로 올라오게)
+  return createPortal(
     <>
       <div className={`dim ${open ? 'on' : ''}`} onClick={onClose} aria-hidden="true" />
       <div className={`sheet ${open ? 'on' : ''}`} role="dialog" aria-modal="true" aria-label={label} aria-hidden={!open}>
         <div className="handle" />{open && children}
       </div>
-    </>
-  )
+    </>, document.body)
 }
 
 /** 만료 시각(한국 시간 'YYYY-MM-DD HH:MM:SS')까지 남은 초. 1초마다 갱신 */

@@ -11,9 +11,12 @@ from . import db, errors
 from .appointments import router as appointments_router
 from .status import router as status_router
 from .waitlist import router as waitlist_router
+from .shops import router as shops_router
+from .customers import router as customers_router
+from .public import router as public_router
 
 KST = timezone(timedelta(hours=9))
-VERSION = "0.5.0-step5"
+VERSION = "0.5.2-step5plus"
 
 app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
@@ -22,6 +25,9 @@ errors.install(app)
 app.include_router(appointments_router)
 app.include_router(status_router)
 app.include_router(waitlist_router)
+app.include_router(shops_router)
+app.include_router(customers_router)
+app.include_router(public_router)
 
 
 @app.get("/api/v1/health")
