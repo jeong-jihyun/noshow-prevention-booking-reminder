@@ -6,14 +6,18 @@ from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from noshow import core  # 기존 로직 재사용 (단계 2부터 API에 연결)
+from noshow import core  # 기존 로직 재사용
+from . import db, errors
+from .appointments import router as appointments_router
 
 KST = timezone(timedelta(hours=9))
-VERSION = "0.1.0-step1"
+VERSION = "0.2.0-step2"
 
 app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
+errors.install(app)
+app.include_router(appointments_router)
 
 
 @app.get("/api/v1/health")
@@ -26,6 +30,7 @@ def health():
             "now": datetime.now(KST).isoformat(timespec="seconds"),
             "core": {"slotFormat": core.FMT, "defaultRemindHours": [24, 2], "defaultOfferMinutes": 15},
             "smsSending": "disabled (화면 출력만, 실제 발송 없음)",
+            "db": db.ping(),
         }
     }
 

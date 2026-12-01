@@ -3,12 +3,12 @@ import { Icon } from '../icons'
 
 const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
 
-type Health = { status: string; version: string; now: string; smsSending: string; core: { slotFormat: string; defaultRemindHours: number[]; defaultOfferMinutes: number } }
+type Health = { status: string; version: string; now: string; smsSending: string; db?: string; core: { slotFormat: string; defaultRemindHours: number[]; defaultOfferMinutes: number } }
 type State = { kind: 'loading' } | { kind: 'ok'; data: Health; ms: number } | { kind: 'err'; msg: string }
 
 const STEPS = [
-  ['뼈대·탭 6개·첫 배포', '지금 확인 중인 단계'],
-  ['예약 API', '등록·목록·상세·수정, 중복 슬롯 차단'],
+  ['뼈대·탭 6개·첫 배포', '완료'],
+  ['예약 API', '지금 확인 중 · 등록·목록·상세·수정, 중복 슬롯 차단'],
   ['예약 화면', '목록·필터·등록 폼·상세'],
   ['상태 처리', '확인·취소·방문완료·노쇼'],
   ['대기자', '등록·제안·수락/거절·만료'],
@@ -59,6 +59,7 @@ export default function Home() {
           <div className="row"><span>서버 시각(한국)</span><b>{s.data.now.replace('T', ' ').slice(0, 19)}</b></div>
           <div className="row"><span>알림 시점(기본)</span><b>{s.data.core.defaultRemindHours.join('시간 · ')}시간 전</b></div>
           <div className="row"><span>제안 유효시간</span><b>{s.data.core.defaultOfferMinutes}분</b></div>
+          <div className="row"><span>DB(Supabase)</span><b style={{ color: s.data.db === 'ok' ? 'var(--success)' : 'var(--danger)' }}>{s.data.db === 'ok' ? '연결됨' : (s.data.db ?? '확인 안 됨')}</b></div>
           <div className="row"><span>문자 발송</span><b>실제 발송 안 함</b></div>
         </>}
         <button className="btn sec2" style={{ width: '100%', marginTop: 10 }} onClick={check}><Icon name="refresh" />다시 확인</button>
@@ -67,13 +68,13 @@ export default function Home() {
       <h2 className="sec">개발 진행 (10단계)</h2>
       <div className="card">
         {STEPS.map(([t, d], i) => (
-          <div key={t} className={`plan ${i === 0 ? 'now' : ''}`}>
+          <div key={t} className={`plan ${i === 1 ? 'now' : ''}`}>
             <span className="n">{i + 1}</span>
             <div><b>{t}</b><small>{d}</small></div>
           </div>
         ))}
       </div>
-      <p className="note">1단계 배포본 · 메뉴 6개를 눌러 화면 이동을 확인하세요</p>
+      <p className="note">2단계 배포본 · 메뉴 6개를 눌러 화면 이동을 확인하세요</p>
     </>
   )
 }
