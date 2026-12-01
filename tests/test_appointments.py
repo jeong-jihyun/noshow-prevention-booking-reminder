@@ -21,6 +21,12 @@ def client(monkeypatch):
     return TestClient(app)
 
 
+def checkin(c, appt, now, monkeypatch, shop=None):
+    """QR 방문 확인 (방문완료는 QR로만). now 는 'YYYY-MM-DD HH:MM'"""
+    monkeypatch.setenv("FAKE_NOW", now)
+    return c.post("/api/v1/checkin", json={"code": f"https://x.vercel.app/#ticket/{appt['checkinToken']}", "shopId": shop})
+
+
 def new(c, **kw):
     b = {"customerName": "홍길동", "phone": "01012345678", "slotAt": "2031-03-05 10:00", "note": "", "staff": "민지", "service": "커트", "consent": True} | kw
     return c.post("/api/v1/appointments", json=b)

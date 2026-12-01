@@ -1,6 +1,6 @@
 """5단계(+보완) 대기자 시험: TC-05 취소→첫 대기자, TC-06 거절·시간초과→다음, TC-07 수락, 시간 범위·담당자·매장."""
 import pytest
-from tests.test_appointments import URL, client, new  # noqa: F401
+from tests.test_appointments import URL, checkin, client, new  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL 없음")
 A, W = "/api/v1/appointments", "/api/v1/waitlist"
@@ -69,7 +69,7 @@ def test_out_of_range_not_offered(client, monkeypatch):
 
 
 def test_offer_now_specific_and_summary(setup):
-    c, a, w1, w2, _ = setup
+    c, a, w1, w2, mp = setup
     # 11:00 지훈 자리는 비어 있음 → 김영희(09~12, 아무나)에게 직접 제안
     o = c.post(f"{W}/offers", json={"shopId": 1, "slotAt": "2031-03-05 11:00", "staff": "지훈", "waitlistId": w1["data"]["id"]}).json()["data"]
     assert o["id"] == w1["data"]["id"] and o["offeredStaff"] == "지훈"

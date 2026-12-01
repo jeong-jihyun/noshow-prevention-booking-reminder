@@ -54,9 +54,11 @@ def out(r: dict, full_phone: bool = False) -> dict:
     o = {"id": r["id"], "shopId": r.get("shop_id", 1), "customerName": r["name"], "service": r.get("service", ""), "staff": r.get("staff", ""), "phoneMasked": mask(r["phone"]), "slotAt": r["slot"],
          "status": r["status"], "note": r["memo"], "cancelReason": r.get("cancel_reason", ""),
          "consentAt": r["consent_at"].isoformat(timespec="seconds") if r.get("consent_at") else None,
+         "checkedInAt": r["checked_in_at"].isoformat(timespec="seconds") if r.get("checked_in_at") else None,
          "createdAt": r["created_at"].isoformat(timespec="seconds"), "updatedAt": r["updated_at"].isoformat(timespec="seconds")}
     if full_phone:
         o["phone"] = r["phone"]
+        o["checkinToken"] = r.get("checkin_token")  # 손님 QR 화면 주소에 쓰는 코드 (매장 직원에게만)
     return o
 
 

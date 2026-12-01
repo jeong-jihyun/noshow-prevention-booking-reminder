@@ -14,9 +14,9 @@ router = APIRouter(prefix="/api/v1/customers", tags=["손님 명부"])
 
 SUMMARY_SQL = """
 with p as (
-  select regexp_replace(phone,'\\D','','g') k, name, created_at, 'a' src, status, slot from appts where shop_id=%(s)s
+  select regexp_replace(phone,'\\D','','g') k, name, created_at, 'a' src, status, slot, checked_in_at is not null qr from appts where shop_id=%(s)s
   union all
-  select regexp_replace(phone,'\\D','','g'), name, created_at, 'w', status, coalesce(offered_slot, wait_date||' '||time_from) from waitlist where shop_id=%(s)s
+  select regexp_replace(phone,'\\D','','g'), name, created_at, 'w', status, coalesce(offered_slot, wait_date||' '||time_from), false from waitlist where shop_id=%(s)s
 )
 select k,
   (array_agg(name order by created_at desc))[1] as name,
@@ -25,6 +25,7 @@ select k,
   count(*) filter (where src='a' and status='done') as done,
   count(*) filter (where src='a' and status='noshow') as noshow,
   max(slot) filter (where src='a' and status='done') as last_visit,
+  count(*) filter (where src='a' and status='done' and qr) as qr_visits,
   max(created_at) as last_activity
 from p group by k
 """
@@ -37,7 +38,7 @@ def _phone(k: str) -> str:
 def _row(r: dict) -> dict:
     total = r["done"] + r["noshow"]
     return {"key": r["k"], "name": r["name"], "phoneMasked": mask(r["k"]), "appointments": r["appts"], "waits": r["waits"],
-            "done": r["done"], "noshow": r["noshow"], "noshowRate": None if not total else round(100 * r["noshow"] / total, 1),
+            "done": r["done"], "qrVisits": r["qr_visits"], "noshow": r["noshow"], "noshowRate": None if not total else round(100 * r["noshow"] / total, 1),
             "lastVisit": r["last_visit"], "lastActivity": r["last_activity"].isoformat(timespec="seconds")}
 
 

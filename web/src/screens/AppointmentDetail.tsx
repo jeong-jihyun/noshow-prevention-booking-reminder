@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiErr, dayLabel, nowSlot, type Appt } from '../api'
+
+const addMin = (slot: string, m: number) => { const t = new Date(slot.replace(' ', 'T') + ':00+09:00').getTime() + m * 60000; return new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') }
 import { Icon } from '../icons'
 import { back, Badge, ErrorBox, nav, Sheet, Skeleton, SubBar, toast } from '../ui'
 import { useShop } from '../shop'
 
-/* UI-03 예약 상세 + 4단계 상태 처리
-   확인대기: 취소 · 확인 · 방문완료 / 예약확정: 취소 · 방문완료
-   시간이 지난 예약: 노쇼 · 방문완료 / 노쇼: 방문완료로 되돌리기 */
+/* UI-03 예약 상세 + 상태 처리
+   방문완료는 손님 QR을 찍어야만 된다 (예약 30분 전 ~ 30분 후).
+   확인대기: 취소 · 확인 / 예약확정: 취소 / 인정 시간 중: QR 찍기 / 30분 지남: 노쇼 */
 const REASONS = ['손님 요청', '연락 안 됨', '매장 사정', '중복 예약']
 
 export default function AppointmentDetail({ id }: { id: number }) {
@@ -39,15 +41,27 @@ export default function AppointmentDetail({ id }: { id: number }) {
 
   const l = dayLabel(a.slotAt.slice(0, 10))
   const tel = a.phone?.replace(/-/g, '')
-  const past = a.slotAt <= nowSlot()
+  const now = nowSlot()
+  const winFrom = addMin(a.slotAt, -30), winTo = addMin(a.slotAt, 30)
+  const inWindow = now >= winFrom && now <= winTo
+  const past = now > winTo   // QR 인정 시간이 끝남
   const active = a.status === 'booked' || a.status === 'confirmed'
+  const ticketUrl = a.checkinToken ? `${location.origin}${location.pathname}#ticket/${a.checkinToken}` : ''
+  async function shareTicket() {
+    const text = `[${a!.customerName}님 예약 QR] 매장 카운터에서 이 화면을 보여 주세요\n${ticketUrl}`
+    try {
+      if (navigator.share) { await navigator.share({ title: '예약 QR', text, url: ticketUrl }); return }
+      await navigator.clipboard.writeText(ticketUrl); toast('손님 QR 링크를 복사했어요 · 카톡·문자로 보내 주세요')
+    } catch { /* 공유 취소 */ }
+  }
 
   return (
     <>
       {bar}
       <div className="card">
         <div className="dhead"><div><button className="namelink" onClick={() => a.phone && nav(`appts/customers/${a.phone.replace(/-/g, '')}`)}>{a.customerName}<Icon name="chev" /></button>{a.phone && <a href={`tel:${tel}`} className="tel"><Icon name="phone" />{a.phone}</a>}</div><Badge s={a.status} /></div>
-        <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}{past && active ? ' · 시간 지남' : ''}</b></div>
+        <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}</b></div>
+        <div className="row"><span>QR 방문 확인</span><b>{a.checkedInAt ? `${a.checkedInAt.slice(11, 16)} 확인됨` : `${winFrom.slice(11)} ~ ${winTo.slice(11)} 가능`}</b></div>
         {(() => { const sh = shops.find(x => x.id === a.shopId); return <>
           <div className="row"><span>매장</span><b>{sh?.name ?? '-'}</b></div>
           {a.service && <div className="row"><span>{sh?.serviceLabel ?? '항목'}</span><b>{a.service}</b></div>}
@@ -66,24 +80,28 @@ export default function AppointmentDetail({ id }: { id: number }) {
           : a.reminders!.map(r => <div key={r.hours} className="row"><span>{r.hours}시간 전 알림</span><b>{r.sentAt.replace('T', ' ').slice(0, 16)}</b></div>)}
       </div>
 
+      {active && !past && ticketUrl && (
+        <button className="card linkcard tap" onClick={shareTicket}>
+          <span className="si"><Icon name="share" /></span>
+          <span><b>손님에게 예약 QR 보내기</b><small>링크를 카톡·문자로 보내면 손님 휴대폰에 QR이 떠요</small></span><Icon name="chev" />
+        </button>
+      )}
       {active && !past && (
         <div className="dock">
           <button className="btn dan" disabled={busy} onClick={() => { setReason(''); setSheet('cancel') }}>취소</button>
-          {a.status === 'booked' && <button className="btn ghost" disabled={busy} onClick={() => run(() => api.confirm(id), '예약확정으로 바꿨어요')}>확인</button>}
-          <button className="btn pri" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 표시했어요')}>방문완료</button>
+          {a.status === 'booked' && !inWindow && <button className="btn ghost" disabled={busy} onClick={() => run(() => api.confirm(id), '예약확정으로 바꿨어요')}>확인</button>}
+          {inWindow
+            ? <button className="btn pri" onClick={() => nav('appts/scan')}><Icon name="scan" />QR 찍어 방문 확인</button>
+            : a.status === 'confirmed' && <button className="btn ghost" disabled>QR은 {winFrom.slice(11)}부터</button>}
         </div>
       )}
       {active && past && (
         <div className="dock">
-          <button className="btn dan" disabled={busy} onClick={() => setSheet('noshow')}>노쇼</button>
-          <button className="btn pri" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 표시했어요')}>방문완료</button>
+          <button className="btn dan wide" disabled={busy} onClick={() => setSheet('noshow')}>QR 확인 없이 30분 지남 · 노쇼로 표시</button>
         </div>
       )}
       {a.status === 'noshow' && (
-        <>
-          <div className="done-note"><Icon name="alert" />예약 시간이 지나도 방문완료 처리가 없어 노쇼가 되었어요.</div>
-          <div className="dock"><button className="btn ghost wide" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 되돌렸어요')}>실제로 왔어요 · 방문완료로 되돌리기</button></div>
-        </>
+        <div className="done-note"><Icon name="alert" />예약 30분이 지나도록 QR 방문 확인이 없어 노쇼가 되었어요.</div>
       )}
       {a.status === 'offered' && (
         <>
@@ -92,7 +110,7 @@ export default function AppointmentDetail({ id }: { id: number }) {
         </>
       )}
       {(a.status === 'done' || a.status === 'cancelled') && (
-        <div className="done-note"><Icon name="check" />{a.status === 'done' ? '방문완료된 예약이에요.' : '취소된 예약이에요. 같은 시간에 새 예약을 받을 수 있어요.'}</div>
+        <div className="done-note"><Icon name="check" />{a.status === 'done' ? `QR로 방문 확인된 예약이에요${a.checkedInAt ? ` (${a.checkedInAt.slice(11, 16)})` : ''}.` : '취소된 예약이에요. 같은 시간에 새 예약을 받을 수 있어요.'}</div>
       )}
 
       <Sheet open={sheet === 'cancel'} onClose={close} label="예약 취소 확인">
@@ -109,7 +127,7 @@ export default function AppointmentDetail({ id }: { id: number }) {
 
       <Sheet open={sheet === 'noshow'} onClose={close} label="노쇼 확인">
         <h3>노쇼로 표시할까요?</h3>
-        <p>예약 시간이 지나도 오지 않은 손님만 표시하세요. 노쇼율 계산에 들어가며, 잘못 눌렀으면 방문완료로 되돌릴 수 있어요.</p>
+        <p>QR 방문 확인 없이 예약 30분이 지났어요. 노쇼율 계산에 들어가요. (10분마다 자동으로도 처리돼요)</p>
         <div className="btns">
           <button className="btn danf" disabled={busy} onClick={() => run(() => api.noshow(id), '노쇼로 표시했어요')}>{busy ? '처리 중…' : '노쇼로 표시'}</button>
           <button className="btn ghost" onClick={close}>닫기</button>

@@ -2,8 +2,8 @@
 규칙 출처: noshow/core.py
 - 확인: booked → confirmed (손님 1 응답과 같음)
 - 취소: booked·confirmed → cancelled (손님 2 응답과 같음. 대기자 제안은 5단계에서 연결)
-- 방문완료: booked·confirmed → done (core.mark_done). 노쇼로 잘못 처리된 예약도 done 으로 되돌릴 수 있다.
-- 노쇼: 예약 시간이 지난 booked·confirmed → noshow (core.mark_noshows). 수동 버튼도 시간이 지난 예약만.
+- 방문완료: QR로만 (server/checkin.py). 직원이 누르는 방문완료는 5단계 보완3에서 없앴다.
+- 노쇼: 예약 시간 + 30분(QR 인정 시간)이 지난 booked·confirmed → noshow (core.mark_noshows + 유예). 수동 버튼도 같은 기준.
 """
 from typing import Optional
 
@@ -12,7 +12,10 @@ from pydantic import BaseModel
 
 from . import db
 from .appointments import _get, out
-from .clock import now_slot
+from datetime import datetime, timedelta
+
+from noshow import core
+from .clock import now_kst, now_slot
 from .errors import ApiError
 from .waitlist import expire_due, offer_next
 
@@ -28,8 +31,8 @@ def _move(appt_id: int, allowed: tuple, to: str, msg: str, extra_sql: str = "", 
         r = _get(c, appt_id)
         if r["status"] not in allowed:
             raise ApiError(409, "INVALID_STATUS_TRANSITION", msg)
-        if need_past and r["slot"] > now_slot():
-            raise ApiError(409, "INVALID_STATUS_TRANSITION", "예약 시간이 지나야 노쇼로 표시할 수 있어요")
+        if need_past and r["slot"] > grace_cut():
+            raise ApiError(409, "INVALID_STATUS_TRANSITION", "예약 30분이 지나야 노쇼로 표시할 수 있어요 (그 전에는 QR 방문 확인 가능)")
         r = c.execute(f"update appts set status=%s, status_changed_at=now(), updated_at=now(){extra_sql} where id=%s returning *",
                       (to, *extra_args, appt_id)).fetchone()
         extra = after(c, r) if after else None
@@ -50,10 +53,14 @@ def cancel(appt_id: int, body: CancelIn | None = None):
     return {"data": out(r, full_phone=True), "meta": {"offer": offer}}  # 같은 시간 첫 대기자에게 자동 제안 (core._offer_next)
 
 
+def grace_cut() -> str:
+    """이 시각 이전 예약은 QR 인정 시간(예약 후 30분)이 끝났다."""
+    return (now_kst() - timedelta(minutes=30)).strftime(core.FMT)
+
+
 @router.post("/appointments/{appt_id}/complete")
 def complete(appt_id: int):
-    r = _move(appt_id, ("booked", "confirmed", "noshow"), "done", "방문 완료로 바꿀 수 있는 예약이 아닙니다")
-    return {"data": out(r, full_phone=True), "meta": {}}
+    raise ApiError(409, "QR_REQUIRED", "방문완료는 손님 QR을 찍어야만 할 수 있어요")
 
 
 @router.post("/appointments/{appt_id}/noshow")
@@ -69,7 +76,7 @@ def tick():
     now = now_slot()
     with db.tx() as c:
         n = c.execute("update appts set status='noshow', status_changed_at=now(), updated_at=now() "
-                      "where status in ('booked','confirmed') and slot <= %s", (now,)).rowcount
+                      "where status in ('booked','confirmed') and slot < %s", (grace_cut(),)).rowcount
         e = expire_due(c)
         # 시간이 지난 제안·대기는 정리 (지난 시간은 제안하지 않는다)
         c.execute("update appts set status='cancelled', status_changed_at=now(), updated_at=now(), cancel_reason='시간 지남' where status='offered' and slot <= %s", (now,))

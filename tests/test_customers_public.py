@@ -1,6 +1,6 @@
 """5단계 보완2: 동의 필수, 손님용 현황판(숫자만), 손님 명부."""
 import pytest
-from tests.test_appointments import URL, client, new  # noqa: F401
+from tests.test_appointments import URL, checkin, client, new  # noqa: F401
 
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_DATABASE_URL 없음")
 W = "/api/v1/waitlist"
@@ -34,11 +34,11 @@ def test_customer_book_merges_appts_and_waits(client, monkeypatch):
     monkeypatch.setenv("FAKE_NOW", "2031-03-04 09:00")
     a = new(client, phone="010-2222-3333", customerName="김영희").json()["data"]
     wait(client)
-    client.post(f"/api/v1/appointments/{a['id']}/complete")
+    assert checkin(client, a, "2031-03-05 09:50", monkeypatch).status_code == 200
     lst = client.get("/api/v1/customers", params={"shopId": 1}).json()
     assert lst["meta"]["total"] == 1
     c0 = lst["data"][0]
-    assert (c0["name"], c0["appointments"], c0["waits"], c0["done"], c0["noshowRate"]) == ("김영희", 1, 1, 1, 0.0)
+    assert (c0["name"], c0["appointments"], c0["waits"], c0["done"], c0["qrVisits"], c0["noshowRate"]) == ("김영희", 1, 1, 1, 1, 0.0)
     d = client.get(f"/api/v1/customers/{c0['key']}", params={"shopId": 1}).json()["data"]
     assert d["phone"] == "010-2222-3333" and len(d["appointmentsList"]) == 1 and len(d["waitlistList"]) == 1
     assert client.get("/api/v1/customers", params={"shopId": 1, "q": "3333"}).json()["meta"]["total"] == 1

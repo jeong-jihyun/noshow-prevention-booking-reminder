@@ -25,3 +25,23 @@ def board(shop_id: int):
                      "waitingAll": sum(d["waiting"] for d in days),
                      "days": [{"date": d["d"], "waiting": d["waiting"], "offering": d["offering"]} for d in days],
                      "updatedAt": now_kst().strftime("%Y-%m-%d %H:%M:%S")}, "meta": {}}
+
+
+@router.get("/tickets/{token}")
+def ticket(token: str):
+    """손님 QR 화면. 코드를 아는 사람(예약한 손님)만 볼 수 있고, 이름은 가린다."""
+    from .checkin import token_of, window_of
+    t = token_of(token)
+    with db.tx() as c:
+        r = c.execute("select a.*, s.name shop_name, s.industry, s.service_label, s.staff_label from appts a join shops s on s.id=a.shop_id where checkin_token=%s",
+                      (t,)).fetchone() if t else None
+    if not r:
+        from .errors import ApiError
+        raise ApiError(404, "RESOURCE_NOT_FOUND", "예약을 찾을 수 없어요. 매장에 문의해 주세요")
+    start, end = window_of(r["slot"])
+    nm = r["name"]
+    masked = nm[0] + "*" * (len(nm) - 2) + nm[-1] if len(nm) > 2 else nm[0] + "*"
+    return {"data": {"shop": {"name": r["shop_name"], "industry": r["industry"]}, "customerName": masked, "slotAt": r["slot"],
+                     "service": r["service"], "staff": r["staff"], "serviceLabel": r["service_label"], "staffLabel": r["staff_label"],
+                     "status": r["status"], "checkedInAt": r["checked_in_at"].isoformat(timespec="seconds") if r["checked_in_at"] else None,
+                     "windowFrom": start.strftime("%H:%M"), "windowTo": end.strftime("%H:%M"), "token": t}, "meta": {}}

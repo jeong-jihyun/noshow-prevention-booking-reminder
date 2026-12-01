@@ -31,7 +31,7 @@ export function Customers() {
         <button key={c.key} className="card cust tap" onClick={() => nav(`appts/customers/${c.key}`)}>
           <span className="av">{c.name.slice(0, 1)}</span>
           <div className="bd"><b>{c.name}</b><p>{c.phoneMasked}{c.lastVisit ? ` · 최근 방문 ${dayLabel(c.lastVisit.slice(0, 10)).md}` : ''}</p>
-            <div className="ctags"><span>예약 {c.appointments}</span><span>대기 {c.waits}</span><span>방문 {c.done}</span>{c.noshow > 0 && <span className="bad">노쇼 {c.noshow}</span>}</div>
+            <div className="ctags"><span>예약 {c.appointments}</span><span>대기 {c.waits}</span><span>QR 방문 {c.qrVisits}</span>{c.noshow > 0 && <span className="bad">노쇼 {c.noshow}</span>}</div>
           </div>
           <Icon name="chev" />
         </button>
@@ -57,7 +57,7 @@ export function CustomerDetailView({ k }: { k: string }) {
       <div className="card">
         <div className="dhead"><div><b>{d.name}</b><a href={`tel:${tel}`} className="tel"><Icon name="phone" />{d.phone}</a></div></div>
         <div className="stat4">
-          <div><b>{d.appointments}</b><span>예약</span></div><div><b>{d.done}</b><span>방문</span></div>
+          <div><b>{d.appointments}</b><span>예약</span></div><div><b>{d.qrVisits}</b><span>QR 방문</span></div>
           <div><b className={d.noshow ? 'bad' : ''}>{d.noshow}</b><span>노쇼</span></div><div><b>{d.noshowRate === null ? '–' : `${d.noshowRate}%`}</b><span>노쇼율</span></div>
         </div>
         {d.noshowRate !== null && d.noshowRate >= 50 && <div className="done-note warn"><Icon name="alert" />노쇼가 잦은 손님이에요. 예약 전 한 번 더 확인해 주세요.</div>}

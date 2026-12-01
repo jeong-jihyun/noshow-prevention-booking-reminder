@@ -5,7 +5,7 @@ export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' |
 export type Shop = { id: number; name: string; industry: 'clinic' | 'salon' | 'etc'; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number }
 export type Appt = {
   id: number; shopId: number; service: string; staff: string; customerName: string; phone?: string; phoneMasked: string; slotAt: string
-  status: Status; note: string; cancelReason?: string; consentAt?: string | null; createdAt: string; updatedAt: string
+  status: Status; note: string; cancelReason?: string; consentAt?: string | null; checkedInAt?: string | null; checkinToken?: string; createdAt: string; updatedAt: string
   reminders?: { hours: number; sentAt: string }[]
 }
 export type WStatus = 'waiting' | 'offered' | 'accepted' | 'declined' | 'expired'
@@ -13,9 +13,10 @@ export type WEntry = { id: number; shopId: number; customerName: string; phoneMa
 export type WGroup = { date: string; entries: WEntry[] }
 export type Offer = WEntry & { offerValidMinutes: number; staffLabel: string; serviceLabel: string; next: WEntry[] }
 export type Summary = { today: string; waitingToday: number; waitingAll: number; offering: number; filledToday: number; openSlots: number }
-export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; noshow: number; noshowRate: number | null; lastVisit: string | null; lastActivity: string }
+export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; qrVisits: number; noshow: number; noshowRate: number | null; lastVisit: string | null; lastActivity: string }
 export type CustomerDetail = Customer & { phone: string; appointmentsList: Appt[]; waitlistList: WEntry[] }
 export type PublicBoard = { shop: { id: number; name: string; industry: string }; today: string; waitingToday: number; offeringToday: number; filledToday: number; waitingAll: number; days: { date: string; waiting: number; offering: number }[]; updatedAt: string }
+export type Ticket = { shop: { name: string; industry: string }; customerName: string; slotAt: string; service: string; staff: string; serviceLabel: string; staffLabel: string; status: Status; checkedInAt: string | null; windowFrom: string; windowTo: string; token: string }
 export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
 
 export class ApiErr extends Error {
@@ -50,7 +51,6 @@ export const api = {
     req<Appt>('/api/v1/appointments', { method: 'POST', body: JSON.stringify(b) }),
   confirm: (id: number) => req<Appt>(`/api/v1/appointments/${id}/confirm`, { method: 'POST' }),
   cancel: (id: number, reason: string) => req<Appt>(`/api/v1/appointments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  complete: (id: number) => req<Appt>(`/api/v1/appointments/${id}/complete`, { method: 'POST' }),
   noshow: (id: number) => req<Appt>(`/api/v1/appointments/${id}/noshow`, { method: 'POST' }),
   waitList: (shopId: number) => req<WGroup[]>(`/api/v1/waitlist?shopId=${shopId}`),
   waitSummary: (shopId: number) => req<Summary>(`/api/v1/waitlist/summary?shopId=${shopId}`),
@@ -62,6 +62,8 @@ export const api = {
   decline: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/decline`, { method: 'POST' }),
   customers: (shopId: number, q: string) => req<Customer[]>(`/api/v1/customers?shopId=${shopId}&q=${encodeURIComponent(q)}`),
   customer: (shopId: number, key: string) => req<CustomerDetail>(`/api/v1/customers/${key}?shopId=${shopId}`),
+  checkin: (code: string, shopId?: number) => req<Appt>('/api/v1/checkin', { method: 'POST', body: JSON.stringify({ code, shopId }) }),
+  pubTicket: (token: string) => req<Ticket>(`/api/v1/public/tickets/${token}`),
   pubBoard: (shopId: number) => req<PublicBoard>(`/api/v1/public/shops/${shopId}/status`),
   tick: () => req<{ now: string; noshowMarked: number }>('/api/v1/jobs/tick', { method: 'POST' }),
   update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; service: string; staff: string; note: string }>) =>
