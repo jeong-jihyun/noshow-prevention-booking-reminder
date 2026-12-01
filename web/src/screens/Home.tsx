@@ -1,80 +1,96 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { api, API, dayLabel, STATUS, todayKst, type Appt, type QItem, type Summary } from '../api'
 import { Icon } from '../icons'
+import { Badge, ErrorBox, nav, Skeleton } from '../ui'
+import { useShop } from '../shop'
 
-const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
-
-type Health = { status: string; version: string; now: string; smsSending: string; db?: string; core: { slotFormat: string; defaultRemindHours: number[]; defaultOfferMinutes: number } }
-type State = { kind: 'loading' } | { kind: 'ok'; data: Health; ms: number } | { kind: 'err'; msg: string }
-
-const STEPS = [
-  ['뼈대·탭 6개·첫 배포', '완료'],
-  ['예약 API', '지금 확인 중 · 등록·목록·상세·수정, 중복 슬롯 차단'],
-  ['예약 화면', '목록·필터·등록 폼·상세'],
-  ['상태 처리', '확인·취소·방문완료·노쇼'],
-  ['대기자', '등록·제안·수락/거절·만료'],
-  ['알림 센터', '24h/2h 발송 대상·이력·재시도'],
-  ['손님 답장', '1=확인, 2=취소 → 대기자 제안'],
-  ['노쇼 분석', '노쇼율·손님별 이력'],
-  ['홈·설정', '오늘 요약, 알림 시점·문구'],
-  ['마무리', '데스크톱·접근성·전체 시험'],
-]
+/* UI-01 홈: 오늘 한눈에 — 예약(확인 필요·확정·끝남), 현장 순번, 빈자리 대기, 다음 일정 타임라인.
+   매장이 쓰는 방식(예약/현장 순번)에 맞춰 보이는 칸이 달라진다. */
+type Data = { appts: Appt[]; wait: Summary | null; queue: QItem[] | null }
 
 export default function Home() {
-  const [s, setS] = useState<State>({ kind: 'loading' })
-  const check = async () => {
-    setS({ kind: 'loading' })
-    const t0 = performance.now()
-    try {
-      if (!API) throw new Error('서버 주소(VITE_API_BASE)가 설정되지 않았어요')
-      const r = await fetch(`${API}/api/v1/health`)
-      if (!r.ok) throw new Error(`서버 응답 ${r.status}`)
-      const j = await r.json()
-      setS({ kind: 'ok', data: j.data, ms: Math.round(performance.now() - t0) })
-    } catch (e) {
-      setS({ kind: 'err', msg: e instanceof Error ? e.message : '연결 실패' })
-    }
-  }
-  useEffect(() => { check() }, [])
+  const { shop } = useShop()
+  const [d, setD] = useState<Data | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [ver, setVer] = useState('')
+  const today = todayKst()
+
+  const load = useCallback(() => {
+    if (!shop) return
+    setErr(null)
+    Promise.all([
+      shop.apptEnabled ? api.list({ shopId: shop.id, dateFrom: today, dateTo: today, pageSize: 100 }).then(r => r.data) : Promise.resolve([] as Appt[]),
+      shop.apptEnabled ? api.waitSummary(shop.id).then(r => r.data) : Promise.resolve(null),
+      shop.queueEnabled ? api.queue(shop.id).then(r => r.data) : Promise.resolve(null),
+    ]).then(([appts, wait, queue]) => setD({ appts, wait, queue })).catch(e => setErr((e as Error).message))
+  }, [shop, today])
+  useEffect(() => { setD(null); load(); const t = setInterval(load, 30000); return () => clearInterval(t) }, [load])
+  useEffect(() => { window.addEventListener('ticked', load); return () => window.removeEventListener('ticked', load) }, [load])
+  useEffect(() => { fetch(`${API}/api/v1/health`).then(r => r.json()).then(j => setVer(j.data?.version ?? '')).catch(() => setVer('연결 안 됨')) }, [])
+
+  if (!shop) return <Skeleton n={3} />
+  const l = dayLabel(today)
+  const live = (d?.appts || []).filter(a => a.status !== 'cancelled' && a.status !== 'offered')
+  const need = live.filter(a => a.status === 'booked')
+  const now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16)
+  const next = live.filter(a => (a.status === 'booked' || a.status === 'confirmed') && a.slotAt.slice(11) >= now).sort((a, b) => a.slotAt.localeCompare(b.slotAt))
+  const q = d?.queue || []
+  const qWait = q.filter(x => x.status === 'waiting').length
+  const qCalled = q.filter(x => x.status === 'called').length
 
   return (
     <>
       <section className="hero">
-        <div className="lbl">병원·미용실 노쇼 방지 예약 알림</div>
-        <div className="big">노쇼는 줄이고<br />빈자리는 채우고</div>
-        <p>예약 알림 · 손님 답장 · 대기자 자동 제안</p>
+        <div className="lbl">{l.md}({l.wd}) 오늘</div>
+        <div className="big">{shop.apptEnabled && shop.queueEnabled ? `예약 ${live.length}건 · 대기 ${qWait}팀` : shop.apptEnabled ? `예약 ${live.length}건` : `대기 ${qWait}팀`}</div>
+        <p>{shop.apptEnabled ? (need.length ? `확인 안 된 예약 ${need.length}건이 있어요` : '확인 안 된 예약이 없어요') : `호출 중 ${qCalled}팀 · 오늘 받은 순번 ${q.length}번까지`}</p>
       </section>
 
-      <div className="card" aria-live="polite">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <b style={{ fontSize: 16 }}>서버 연결 상태</b>
-          {s.kind === 'ok' && <span className="badge b-ok"><span className="dot" />정상</span>}
-          {s.kind === 'err' && <span className="badge b-err"><span className="dot" />연결 안 됨</span>}
-          {s.kind === 'loading' && <span className="badge b-warn"><span className="dot" />확인 중</span>}
-        </div>
-        {s.kind === 'loading' && <p style={{ color: 'var(--muted)', fontSize: 13 }}>무료 서버가 잠들어 있으면 깨어나는 데 30초~1분 걸릴 수 있어요.</p>}
-        {s.kind === 'err' && <p style={{ color: 'var(--danger)', fontSize: 13 }}>{s.msg}</p>}
-        {s.kind === 'ok' && <>
-          <div className="row"><span>응답 시간</span><b>{s.ms}ms</b></div>
-          <div className="row"><span>서버 버전</span><b>{s.data.version}</b></div>
-          <div className="row"><span>서버 시각(한국)</span><b>{s.data.now.replace('T', ' ').slice(0, 19)}</b></div>
-          <div className="row"><span>알림 시점(기본)</span><b>{s.data.core.defaultRemindHours.join('시간 · ')}시간 전</b></div>
-          <div className="row"><span>제안 유효시간</span><b>{s.data.core.defaultOfferMinutes}분</b></div>
-          <div className="row"><span>DB(Supabase)</span><b style={{ color: s.data.db === 'ok' ? 'var(--success)' : 'var(--danger)' }}>{s.data.db === 'ok' ? '연결됨' : (s.data.db ?? '확인 안 됨')}</b></div>
-          <div className="row"><span>문자 발송</span><b>실제 발송 안 함</b></div>
-        </>}
-        <button className="btn sec2" style={{ width: '100%', marginTop: 10 }} onClick={check}><Icon name="refresh" />다시 확인</button>
+      <div className="qact">
+        {shop.queueEnabled && <button className="card tap" onClick={() => nav('queue')}><span className="si"><Icon name="ticket" /></span><b>순번 등록</b><small>번호만 누르면 끝</small></button>}
+        {shop.apptEnabled && <button className="card tap" onClick={() => nav('appts/new')}><span className="si"><Icon name="plus" /></span><b>새 예약</b><small>{shop.serviceLabel}·{shop.staffLabel}</small></button>}
+        {shop.apptEnabled && <button className="card tap" onClick={() => nav('appts/scan')}><span className="si"><Icon name="scan" /></span><b>QR 방문 확인</b><small>손님 QR 찍기</small></button>}
       </div>
 
-      <h2 className="sec">개발 진행 (10단계)</h2>
-      <div className="card">
-        {STEPS.map(([t, d], i) => (
-          <div key={t} className={`plan ${i === 1 ? 'now' : ''}`}>
-            <span className="n">{i + 1}</span>
-            <div><b>{t}</b><small>{d}</small></div>
+      {err && <ErrorBox msg={err} onRetry={load} />}
+      {!d && !err && <Skeleton n={2} />}
+      {d && <>
+        <div className="card">
+          <div className="stat4" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
+            {shop.apptEnabled && <>
+              <button className="tap" onClick={() => nav('appts')}><b className={need.length ? 'warnc' : ''}>{need.length}</b><span>확인 필요</span></button>
+              <button className="tap" onClick={() => nav('appts')}><b>{live.filter(a => a.status === 'confirmed').length}</b><span>확정</span></button>
+              <button className="tap" onClick={() => nav('appts')}><b>{live.filter(a => a.status === 'done').length}</b><span>방문</span></button>
+              <button className="tap" onClick={() => nav('appts')}><b className={live.some(a => a.status === 'noshow') ? 'bad' : ''}>{live.filter(a => a.status === 'noshow').length}</b><span>노쇼</span></button>
+            </>}
+            {!shop.apptEnabled && <>
+              <button className="tap" onClick={() => nav('queue')}><b>{qWait}</b><span>대기</span></button>
+              <button className="tap" onClick={() => nav('queue')}><b>{qCalled}</b><span>호출</span></button>
+              <button className="tap" onClick={() => nav('queue')}><b>{q.filter(x => x.status === 'seated').length}</b><span>처리 완료</span></button>
+              <button className="tap" onClick={() => nav('queue')}><b className={q.some(x => x.status === 'noshow') ? 'bad' : ''}>{q.filter(x => x.status === 'noshow').length}</b><span>불참</span></button>
+            </>}
           </div>
-        ))}
-      </div>
-      <p className="note">2단계 배포본 · 메뉴 6개를 눌러 화면 이동을 확인하세요</p>
+        </div>
+
+        {shop.apptEnabled && shop.queueEnabled && <button className="card linkcard tap" onClick={() => nav('queue')}>
+          <span className="si"><Icon name="ticket" /></span>
+          <span><b>현장 순번 {qWait}팀 대기</b><small>호출 중 {qCalled}팀 · 오늘 {q.length}번까지 받음</small></span><Icon name="chev" />
+        </button>}
+        {d.wait && (d.wait.offering > 0 || d.wait.waitingToday > 0) && <button className="card linkcard tap" onClick={() => nav('wait')}>
+          <span className="si"><Icon name="wait" /></span>
+          <span><b>빈자리 대기 {d.wait.waitingToday}명</b><small>제안 중 {d.wait.offering}건 · 오늘 채움 {d.wait.filledToday}건</small></span><Icon name="chev" />
+        </button>}
+
+        {shop.apptEnabled && <>
+          <h2 className="sec">다음 예약 <small>{next.length}건 남음</small></h2>
+          {next.length === 0 ? <div className="card"><p className="muted">오늘 남은 예약이 없어요</p></div>
+            : <div className="card list">{next.slice(0, 6).map(a => (
+              <button key={a.id} className="hrow tap" onClick={() => nav(`appts/${a.id}`)}>
+                <div><b>{a.slotAt.slice(11)} {a.customerName}</b><p>{[a.service, a.staff].filter(Boolean).join(' · ') || STATUS[a.status].label}</p></div><Badge s={a.status} />
+              </button>))}</div>}
+        </>}
+      </>}
+      <p className="note">서버 {ver || '확인 중'} · 실제 문자는 보내지 않아요(기록만)</p>
     </>
   )
 }

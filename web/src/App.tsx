@@ -17,13 +17,16 @@ import Notifications from './screens/Notifications'
 import Settings from './screens/Settings'
 import Replies from './screens/Replies'
 import Stats from './screens/Stats'
+import Queue from './screens/Queue'
+import { useShop } from './shop'
 import { Icon as Ic } from './icons'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
 export const TABS = [
   { id: 'home', label: '홈', icon: 'home', ui: 'UI-01', step: 9, desc: '오늘 예약 수, 확인 대기, 취소 슬롯, 제안 중, 오늘 타임라인' },
   { id: 'appts', label: '예약', icon: 'cal', ui: 'UI-02 · UI-03', step: 3, desc: '날짜·상태 필터 예약 목록, 예약 등록·상세, 확인/취소/방문완료' },
-  { id: 'wait', label: '대기자', icon: 'wait', ui: 'UI-04', step: 5, desc: '슬롯별 대기 순번, 제안·수락·거절·만료, 남은 시간 표시' },
+  { id: 'queue', label: '순번', icon: 'ticket', ui: '추가', step: 9, desc: '현장 순번: 번호만 눌러 1초 등록, 호출·입장·불참' },
+  { id: 'wait', label: '빈자리', icon: 'wait', ui: 'UI-04', step: 5, desc: '슬롯별 대기 순번, 제안·수락·거절·만료, 남은 시간 표시' },
   { id: 'noti', label: '알림', icon: 'bell', ui: 'UI-05', step: 6, desc: '24시간·2시간 전 발송 대상, 문구 미리보기, 발송 이력·재시도' },
   { id: 'stats', label: '분석', icon: 'chart', ui: 'UI-06', step: 8, desc: '기간별 노쇼율, 방문완료·노쇼 건수, 손님별 이력' },
   { id: 'settings', label: '설정', icon: 'gear', ui: 'UI-07', step: 9, desc: '매장명, 알림 시점, 제안 유효시간, 문구 템플릿' },
@@ -58,11 +61,7 @@ export default function App() {
     <div className="app">
       <nav className="tabbar" aria-label="주 메뉴">
         <div className="brand"><img src="/icon.svg" alt="" />노쇼제로</div>
-        {TABS.map(t => (
-          <button key={t.id} className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-            <Icon name={t.icon} /><span>{t.label}</span>
-          </button>
-        ))}
+        <Tabs tab={tab} go={go} />
       </nav>
       <main className="main">
         <div className={`page ${route.sub.length ? 'push' : ''}`} key={location.hash}>
@@ -78,6 +77,17 @@ export default function App() {
     </div>
     </ShopProvider>
   )
+}
+
+/* 매장이 쓰는 방식에 맞춰 탭을 보여 준다: 예약을 안 쓰면 예약·빈자리 탭을, 순번을 안 쓰면 순번 탭을 숨긴다 */
+function Tabs({ tab, go }: { tab: TabId; go: (id: TabId) => void }) {
+  const { shop } = useShop()
+  const vis = TABS.filter(t => !shop || ((t.id !== 'appts' && t.id !== 'wait') || shop.apptEnabled) && (t.id !== 'queue' || shop.queueEnabled))
+  return <>{vis.map(t => (
+    <button key={t.id} className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+      <Icon name={t.icon} /><span>{t.label}</span>
+    </button>
+  ))}</>
 }
 
 function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
@@ -98,6 +108,7 @@ function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
   }
   if (r.tab === 'noti') return r.sub[0] === 'reply' ? <Replies /> : <Notifications />
   if (r.tab === 'stats') return <Stats />
+  if (r.tab === 'queue') return <Queue />
   if (r.tab === 'settings') return <Settings />
   return <Placeholder tab={cur} />
 }

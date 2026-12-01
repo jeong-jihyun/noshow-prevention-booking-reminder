@@ -67,7 +67,7 @@ export default function Notifications() {
 
       {seg === 'log' && log && (log.length === 0
         ? <div className="card empty"><h2>보낸 기록이 없어요</h2></div>
-        : log.map(l => <NoteCard key={l.id} title={l.customerName} sub={`${l.phoneMasked} · ${l.createdAt.slice(5, 16).replace('T', ' ')}`} tag={l.kind === 'offer' ? '빈자리 제안' : `${l.hours}시간 전`} result={l.result} error={l.error} text={l.text} onOpen={l.appointmentId ? () => nav(`appts/${l.appointmentId}`) : undefined} />))}
+        : log.map(l => <NoteCard key={l.id} title={l.customerName} sub={`${l.phoneMasked} · ${l.createdAt.slice(5, 16).replace('T', ' ')}`} tag={l.kind === 'offer' ? '빈자리 제안' : l.kind === 'queue' ? '순번 호출' : `${l.hours}시간 전`} result={l.result} error={l.error} text={l.text} onOpen={l.appointmentId ? () => nav(`appts/${l.appointmentId}`) : undefined} />))}
 
       {seg === 'fail' && log && (failed.length === 0
         ? <div className="card empty"><div className="ico"><Icon name="check" /></div><h2>실패한 알림이 없어요</h2></div>

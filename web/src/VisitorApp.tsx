@@ -5,14 +5,17 @@ import { Icon } from './icons'
 import { fmt, Sheet, toast, Toaster, useRemain } from './ui'
 import Board from './screens/Board'
 import Ticket from './screens/Ticket'
+import { QueueJoin, QueueTicketView } from './screens/QueueSelf'
 
 /* 방문자용 앱 (손님). 매장용 앱과 주소가 다르다.
    - 로그인: 휴대폰 번호 + 매장이 알려 준 예약 코드 4자리
    - 내 예약(모든 매장) · 확인(1)/취소(2) · 예약 QR · 대기 현황판
    - 매장이 보낸 링크(#ticket/코드, #status/매장)는 로그인 없이 바로 열린다 */
-type R = { kind: 'home' } | { kind: 'appt'; id: number } | { kind: 'boards' } | { kind: 'ticket'; token: string } | { kind: 'status'; shop: number }
+type R = { kind: 'qjoin'; shop: number } | { kind: 'qticket'; token: string } | { kind: 'home' } | { kind: 'appt'; id: number } | { kind: 'boards' } | { kind: 'ticket'; token: string } | { kind: 'status'; shop: number }
 const parse = (): R => {
   const [a, b] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/')
+  if (a === 'q' && b) return { kind: 'qjoin', shop: Number(b) || 1 }
+  if (a === 'qt' && b) return { kind: 'qticket', token: b }
   if (a === 'ticket' && b) return { kind: 'ticket', token: b }
   if ((a === 'status' || a === 'join') && b) return { kind: 'status', shop: Number(b) || 1 }
   if (a === 'a' && b) return { kind: 'appt', id: Number(b) }
@@ -34,9 +37,11 @@ export default function VisitorApp() {
     })
   }, [])
   useEffect(() => { if (logged) load() }, [logged, load])
-  useEffect(() => { if (r.kind !== 'ticket' && r.kind !== 'status' && r.kind !== 'boards') document.title = '노쇼제로 · 내 예약' }, [r])
+  useEffect(() => { if (r.kind !== 'ticket' && r.kind !== 'status' && r.kind !== 'boards' && r.kind !== 'qjoin' && r.kind !== 'qticket') document.title = '노쇼제로 · 내 예약' }, [r])
 
-  // 매장이 보낸 링크는 로그인 없이
+  // 매장이 보낸 링크·입구 QR·입구 태블릿은 로그인 없이
+  if (r.kind === 'qjoin') return <main className="main solo"><QueueJoin key={r.shop} shopId={r.shop} /><Toaster /></main>
+  if (r.kind === 'qticket') return <main className="main solo"><QueueTicketView key={r.token} token={r.token} /><Toaster /></main>
   if (r.kind === 'ticket') return <main className="main solo"><Ticket token={r.token} /><Toaster /></main>
   if (r.kind === 'status') return <main className="main solo"><Board shopId={r.shop} />{logged && <button className="btn ghost wide" onClick={() => go('boards')}>내 예약으로</button>}<Toaster /></main>
   if (!logged) return <main className="main solo"><Login onDone={() => { setLogged(true) }} /><Toaster /></main>

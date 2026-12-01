@@ -4,7 +4,18 @@ export const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replac
 export const VISITOR_BASE = ((import.meta.env.VITE_VISITOR_BASE as string | undefined) || 'https://noshow-zero-two.vercel.app').replace(/\/$/, '')
 
 export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' | 'noshow'
-export type Shop = { id: number; name: string; industry: 'clinic' | 'salon' | 'etc'; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number; sendFailTest: boolean }
+export type Industry = 'salon' | 'clinic' | 'restaurant' | 'bank' | 'public' | 'etc'
+export type Shop = { id: number; name: string; industry: Industry; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number; sendFailTest: boolean; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean }
+export type ShopEdit = Partial<Omit<Shop, 'id'>>
+export type Preset = { industry: Industry; label: string; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean }
+export type QStatus = 'waiting' | 'called' | 'seated' | 'noshow' | 'cancelled'
+export type QItem = { id: number; number: number; date: string; name: string; label: string; phoneMasked?: string; party: number; service: string; status: QStatus; source: 'staff' | 'kiosk' | 'qr'; token: string; createdAt: string; calledAt: string | null; ahead?: number }
+export type QInfo = { shop: { id: number; name: string; industry: Industry }; queueEnabled: boolean; partyEnabled: boolean; serviceLabel: string; services: string[]; waiting: number; lastCalled: number | null }
+export type QTicket = { shop: { id: number; name: string }; number: number; date: string; last4: string; party: number; service: string; status: QStatus; ahead: number; token: string }
+export const QSTATUS: Record<QStatus, { label: string; cls: string }> = {
+  waiting: { label: '대기', cls: 's-booked' }, called: { label: '호출함', cls: 's-offered' }, seated: { label: '입장', cls: 's-done' },
+  noshow: { label: '불참', cls: 's-noshow' }, cancelled: { label: '취소', cls: 's-cancelled' },
+}
 export type Appt = {
   id: number; shopId: number; service: string; staff: string; customerName: string; phone?: string; phoneMasked: string; slotAt: string
   status: Status; note: string; cancelReason?: string; consentAt?: string | null; checkedInAt?: string | null; checkinToken?: string; accessCode?: string; createdAt: string; updatedAt: string
@@ -31,9 +42,9 @@ export type CustomerDetail = Customer & { phone: string; appointmentsList: Appt[
 export type PublicBoard = { shop: { id: number; name: string; industry: string }; today: string; waitingToday: number; offeringToday: number; filledToday: number; waitingAll: number; days: { date: string; waiting: number; offering: number }[]; updatedAt: string }
 export type Ticket = { shop: { name: string; industry: string }; customerName: string; slotAt: string; service: string; staff: string; serviceLabel: string; staffLabel: string; status: Status; checkedInAt: string | null; windowFrom: string; windowTo: string; token: string }
 export type DueItem = { appointmentId: number; customerName: string; phoneMasked: string; slotAt: string; status: Status; hours: number; text: string; retry: boolean }
-export type SendLog = { id: number; appointmentId: number | null; kind: 'reminder' | 'offer'; hours: number | null; customerName: string; phoneMasked: string; text: string; result: 'sent' | 'failed'; error: string; createdAt: string }
+export type SendLog = { id: number; appointmentId: number | null; kind: 'reminder' | 'offer' | 'queue'; hours: number | null; customerName: string; phoneMasked: string; text: string; result: 'sent' | 'failed'; error: string; createdAt: string }
 export type ReplyItem = { id: number; phoneMasked: string; text: string; result: string | null; message: string; appointmentId: number | null; channel: 'staff' | 'webhook'; createdAt: string }
-export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; sendFailTest?: boolean; remindHoursBefore?: number[]; counts?: Record<string, number>; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
+export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; sendFailTest?: boolean; remindHoursBefore?: number[]; counts?: Record<string, number>; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string; existing?: boolean; date?: string } }
 
 export class ApiErr extends Error {
   constructor(public status: number, public code: string, message: string, public fieldErrors: Record<string, string> = {}) { super(message) }
@@ -85,7 +96,16 @@ export const api = {
   sendLog: (shopId: number, q: { result?: string; kind?: string } = {}) => req<SendLog[]>(`/api/v1/notifications?${new URLSearchParams({ shopId: String(shopId), ...q })}`),
   dispatch: (shopId: number) => req<{ sent: number; failed: number }>(`/api/v1/notifications/dispatch?shopId=${shopId}`, { method: 'POST' }),
   preview: (shopId: number, template?: string) => req<{ text: string }>('/api/v1/notifications/preview', { method: 'POST', body: JSON.stringify({ shopId, template }) }),
-  patchShop: (id: number, b: { sendFailTest?: boolean }) => req<Shop>(`/api/v1/shops/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  patchShop: (id: number, b: ShopEdit) => req<Shop>(`/api/v1/shops/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  createShop: (b: { name: string; industry: string }) => req<Shop>('/api/v1/shops', { method: 'POST', body: JSON.stringify(b) }),
+  presets: () => req<Preset[]>('/api/v1/shops/presets/all'),
+  queue: (shopId: number) => req<QItem[]>(`/api/v1/queue?shopId=${shopId}`),
+  queueAdd: (b: { shopId: number; phone: string; name?: string; party?: number; service?: string; consent: boolean }) => req<QItem>('/api/v1/queue', { method: 'POST', body: JSON.stringify(b) }),
+  queueMove: (id: number, act: 'call' | 'seat' | 'noshow' | 'cancel') => req<QItem>(`/api/v1/queue/${id}/${act}`, { method: 'POST' }),
+  pubQueue: (shopId: number) => req<QInfo>(`/api/v1/public/shops/${shopId}/queue`),
+  pubQueueJoin: (shopId: number, b: { phone: string; party?: number; service?: string; consent: boolean; via: 'kiosk' | 'qr' }) => req<QItem>(`/api/v1/public/shops/${shopId}/queue`, { method: 'POST', body: JSON.stringify(b) }),
+  pubQueueTicket: (token: string) => req<QTicket>(`/api/v1/public/queue/${token}`),
+  pubQueueCancel: (token: string) => req<QTicket>(`/api/v1/public/queue/${token}/cancel`, { method: 'POST' }),
   reply: (shopId: number, phone: string, text: string) => req<ReplyItem & { offer: WEntry | null }>('/api/v1/replies', { method: 'POST', body: JSON.stringify({ shopId, phone, text }) }),
   replyHistory: (shopId: number, phone?: string) => req<ReplyItem[]>(`/api/v1/replies?${new URLSearchParams({ shopId: String(shopId), ...(phone ? { phone } : {}) })}`),
   pubBoard: (shopId: number) => req<PublicBoard>(`/api/v1/public/shops/${shopId}/status`),

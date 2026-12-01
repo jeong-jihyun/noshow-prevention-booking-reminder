@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, type Shop } from './api'
 import { Icon } from './icons'
-import { Sheet } from './ui'
+import { nav, Sheet } from './ui'
 
 /* 지금 보고 있는 매장. 고른 매장은 이 기기에 기억한다 */
 type Ctx = { shop: Shop | null; shops: Shop[]; choose: (id: number) => void; error: string | null; reload: () => void }
@@ -20,7 +20,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   return <ShopCtx.Provider value={{ shop, shops, choose, error, reload }}>{children}</ShopCtx.Provider>
 }
 
-const IND: Record<string, string> = { clinic: '병원', salon: '미용실', etc: '기타' }
+export const IND: Record<string, string> = { salon: '미용실', clinic: '병원', restaurant: '식당', bank: '은행', public: '관공서', etc: '기타' }
+export const indIcon = (i: string) => ({ salon: 'scissor', clinic: 'cross', restaurant: 'fork', bank: 'bank', public: 'gov' } as Record<string, string>)[i] ?? 'store'
 
 /** 상단 매장 이름 — 누르면 매장 바꾸기 */
 export function ShopSwitch() {
@@ -38,13 +39,13 @@ export function ShopSwitch() {
         <div className="shoplist">
           {shops.map(s => (
             <button key={s.id} className={`shopitem ${s.id === shop?.id ? 'on' : ''}`} onClick={() => { choose(s.id); close() }}>
-              <span className="si"><Icon name={s.industry === 'clinic' ? 'cross' : s.industry === 'salon' ? 'scissor' : 'store'} /></span>
-              <span className="st"><b>{s.name}</b><small>{IND[s.industry]} · {s.staffLabel} {s.staff.length}명 · {s.serviceLabel} {s.services.length}개</small></span>
+              <span className="si"><Icon name={indIcon(s.industry)} /></span>
+              <span className="st"><b>{s.name}</b><small>{IND[s.industry]} · {[s.apptEnabled && '예약', s.queueEnabled && '현장 순번'].filter(Boolean).join('+')} · {s.serviceLabel} {s.services.length}개</small></span>
               {s.id === shop?.id && <Icon name="check" />}
             </button>
           ))}
         </div>
-        <p className="muted" style={{ marginTop: 10 }}>매장 추가·항목 편집은 9단계(설정)에서 만들어요.</p>
+        <button className="btn ghost wide" style={{ marginTop: 10 }} onClick={() => { close(); nav('settings') }}><Icon name="plus" />새 매장 만들기 · 설정</button>
       </Sheet>
     </>
   )

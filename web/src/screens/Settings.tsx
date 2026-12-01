@@ -1,34 +1,177 @@
-import { useState } from 'react'
-import { api } from '../api'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { api, ApiErr, type Industry, type Preset, type Shop, type ShopEdit } from '../api'
 import { Icon } from '../icons'
-import { nav, toast } from '../ui'
-import { useShop } from '../shop'
+import { nav, Sheet, toast } from '../ui'
+import { IND, indIcon, useShop } from '../shop'
 
-/* UI-07 설정 — 6단계에서는 '발송 실패 시험' 스위치만. 매장명·알림 시점·문구·유효시간 편집은 9단계 */
-export default function Settings() {
-  const { shop, reload } = useShop()
-  const [busy, setBusy] = useState(false)
-  if (!shop) return null
-  async function toggle() {
-    setBusy(true)
-    try {
-      const r = await api.patchShop(shop!.id, { sendFailTest: !shop!.sendFailTest })
-      toast(r.data.sendFailTest ? '발송 실패 시험을 켰어요 · 다음 발송부터 실패로 기록돼요' : '발송 실패 시험을 껐어요'); reload()
-    } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
-  }
+/* UI-07 설정 (9단계): 매장 이름·업종, 쓰는 방식(예약/현장 순번/인원), 항목·담당자 목록,
+   알림 시점·제안 유효시간·문구(미리보기), 발송 실패 시험, 새 매장 만들기 */
+const HOURS = [72, 48, 24, 12, 6, 3, 2, 1]
+const MINUTES = [10, 15, 20, 30, 60]
+const INDS: Industry[] = ['salon', 'clinic', 'restaurant', 'bank', 'public', 'etc']
+type Draft = Required<Pick<Shop, 'name' | 'industry' | 'serviceLabel' | 'staffLabel' | 'services' | 'staff' | 'template' | 'remindHoursBefore' | 'offerValidMinutes' | 'apptEnabled' | 'queueEnabled' | 'partyEnabled'>>
+const pick = (s: Shop): Draft => ({ name: s.name, industry: s.industry, serviceLabel: s.serviceLabel, staffLabel: s.staffLabel, services: s.services, staff: s.staff, template: s.template,
+  remindHoursBefore: s.remindHoursBefore, offerValidMinutes: s.offerValidMinutes, apptEnabled: s.apptEnabled, queueEnabled: s.queueEnabled, partyEnabled: s.partyEnabled })
+
+function ListEdit({ label, items, onChange }: { label: string; items: string[]; onChange: (v: string[]) => void }) {
+  const [v, setV] = useState('')
+  const add = () => { const t = v.trim(); if (t && !items.includes(t)) onChange([...items, t]); setV('') }
   return (
     <>
-      <h2 className="sec">알림 시험</h2>
-      <div className="card setrow">
-        <div><b>발송 실패 시험</b><small>켜면 알림 발송이 일부러 실패해요. '실패 → 다음에 자동 재시도' 흐름을 확인할 때만 켜세요.</small></div>
-        <button className={`switch ${shop.sendFailTest ? 'on' : ''}`} role="switch" aria-checked={shop.sendFailTest} aria-label="발송 실패 시험" disabled={busy} onClick={toggle} />
+      <div className="pick" style={{ marginBottom: 8 }}>
+        {items.length === 0 && <span className="muted" style={{ fontSize: 13 }}>없음 (나누지 않음)</span>}
+        {items.map(i => <span key={i} className="fchip on">{i}<button type="button" className="chipx" aria-label={`${i} 빼기`} onClick={() => onChange(items.filter(x => x !== i))}><Icon name="x" /></button></span>)}
       </div>
-      {shop.sendFailTest && <button className="btn sec2 wide" onClick={() => nav('noti')}><Icon name="bell" />알림 탭에서 결과 보기</button>}
-      <div className="card empty" style={{ marginTop: 14 }}>
-        <div className="ico"><Icon name="gear" /></div>
-        <h2>나머지 설정은 9단계에서 만들어요</h2>
-        <p>매장명, 알림 시점(24h·2h), 문구, 제안 유효시간, 시술·디자이너 목록</p>
+      <div className="addrow">
+        <input className="inp" value={v} maxLength={20} placeholder={`${label} 추가`} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} aria-label={`${label} 추가`} />
+        <button type="button" className="btn sec2" onClick={add} disabled={!v.trim()}>추가</button>
       </div>
+    </>
+  )
+}
+
+function Switch({ on, label, sub, onClick, disabled }: { on: boolean; label: string; sub: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <div className="setrow">
+      <div><b>{label}</b><small>{sub}</small></div>
+      <button type="button" className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onClick} />
+    </div>
+  )
+}
+
+export default function Settings() {
+  const { shop, reload, choose } = useShop()
+  const [f, setF] = useState<Draft | null>(null)
+  const [fe, setFe] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [presets, setPresets] = useState<Preset[]>([])
+  const [preview, setPreview] = useState('')
+  const [newOpen, setNewOpen] = useState(false)
+  const [nn, setNn] = useState({ name: '', industry: '' as Industry | '' })
+  const [nfe, setNfe] = useState<Record<string, string>>({})
+
+  useEffect(() => { if (shop) { setF(pick(shop)); setFe({}) } }, [shop])
+  useEffect(() => { api.presets().then(r => setPresets(r.data)).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!shop || !f) return
+    const t = setTimeout(() => api.preview(shop.id, f.template).then(r => setPreview(r.data.text)).catch(() => setPreview('')), 300)
+    return () => clearTimeout(t)
+  }, [shop, f?.template])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  const set = useCallback(<K extends keyof Draft>(k: K, v: Draft[K]) => { setF(x => (x ? { ...x, [k]: v } : x)); setFe(e => ({ ...e, [k]: '' })) }, [])
+  const changed = useMemo(() => {
+    if (!shop || !f) return {} as ShopEdit
+    const base = pick(shop); const out: ShopEdit = {}
+    for (const k of Object.keys(f) as (keyof Draft)[]) if (JSON.stringify(f[k]) !== JSON.stringify(base[k])) (out as Record<string, unknown>)[k] = f[k]
+    return out
+  }, [shop, f])
+  const dirty = Object.keys(changed).length > 0
+
+  if (!shop || !f) return null
+  const preset = presets.find(p => p.industry === f.industry)
+
+  function fillPreset() {
+    if (!preset) return
+    setF(x => x && ({ ...x, serviceLabel: preset.serviceLabel, staffLabel: preset.staffLabel, services: preset.services, staff: preset.staff,
+      apptEnabled: preset.apptEnabled, queueEnabled: preset.queueEnabled, partyEnabled: preset.partyEnabled }))
+    toast(`${preset.label} 기본값을 채웠어요 · 저장을 눌러야 반영돼요`)
+  }
+
+  async function save() {
+    setBusy(true)
+    try {
+      await api.patchShop(shop!.id, changed)
+      toast('설정을 저장했어요'); reload()
+    } catch (e) {
+      const x = e as ApiErr; setFe(x.fieldErrors || {}); toast(x.message)
+    } finally { setBusy(false) }
+  }
+  async function toggleFail() {
+    try { const r = await api.patchShop(shop!.id, { sendFailTest: !shop!.sendFailTest }); toast(r.data.sendFailTest ? '발송 실패 시험을 켰어요' : '발송 실패 시험을 껐어요'); reload() }
+    catch (e) { toast((e as Error).message) }
+  }
+  async function createShop() {
+    try {
+      const r = await api.createShop({ name: nn.name, industry: nn.industry })
+      setNewOpen(false); setNn({ name: '', industry: '' }); setNfe({})
+      choose(r.data.id); reload(); toast(`'${r.data.name}' 매장을 만들었어요`)
+    } catch (e) { setNfe((e as ApiErr).fieldErrors || {}) }
+  }
+  const toggleHour = (h: number) => set('remindHoursBefore', f.remindHoursBefore.includes(h) ? f.remindHoursBefore.filter(x => x !== h) : [...f.remindHoursBefore, h].sort((a, b) => b - a))
+
+  return (
+    <>
+      <h2 className="sec">매장</h2>
+      <div className="card">
+        <div className="field"><label htmlFor="sn">매장 이름</label>
+          <input id="sn" className={`inp ${fe.name ? 'err' : ''}`} value={f.name} maxLength={40} onChange={e => set('name', e.target.value)} /><p className="msg">{fe.name}</p></div>
+        <div className="field"><label>업종</label>
+          <div className="pick">{INDS.map(i => <button key={i} type="button" className={`fchip ${f.industry === i ? 'on' : ''}`} aria-pressed={f.industry === i} onClick={() => set('industry', i)}><Icon name={indIcon(i)} />{IND[i]}</button>)}</div>
+          {f.industry !== shop.industry && preset && <div className="done-note" style={{ marginTop: 10 }}><Icon name="alert" /><span>호칭·항목도 {preset.label}에 맞게 바꿀까요? <button type="button" className="linkbtn" onClick={fillPreset}>기본값 채우기</button></span></div>}
+        </div>
+      </div>
+
+      <h2 className="sec">쓰는 방식</h2>
+      <div className="card setlist">
+        <Switch on={f.apptEnabled} label="시간 예약" sub="날짜·시간을 정해 받는 예약 (알림·빈자리 대기 포함)" onClick={() => set('apptEnabled', !f.apptEnabled)} />
+        <Switch on={f.queueEnabled} label="현장 순번" sub="오면 번호만 받고 순서대로 호출 (식당·은행·관공서)" onClick={() => set('queueEnabled', !f.queueEnabled)} />
+        {f.queueEnabled && <Switch on={f.partyEnabled} label="인원 수 받기" sub="순번 등록 때 몇 명인지 고름 (식당)" onClick={() => set('partyEnabled', !f.partyEnabled)} />}
+        <p className="msg">{fe.queueEnabled}</p>
+      </div>
+
+      <h2 className="sec">항목</h2>
+      <div className="card">
+        <div className="field"><label htmlFor="sl">항목 호칭 <span className="opt">예: 시술, 진료과, 업무, 좌석</span></label>
+          <input id="sl" className={`inp ${fe.serviceLabel ? 'err' : ''}`} value={f.serviceLabel} maxLength={10} onChange={e => set('serviceLabel', e.target.value)} /><p className="msg">{fe.serviceLabel}</p></div>
+        <ListEdit label={f.serviceLabel || '항목'} items={f.services} onChange={v => set('services', v)} />
+        <div className="field" style={{ marginTop: 18 }}><label htmlFor="stl">담당 호칭 <span className="opt">예: 디자이너, 의사, 창구</span></label>
+          <input id="stl" className={`inp ${fe.staffLabel ? 'err' : ''}`} value={f.staffLabel} maxLength={10} onChange={e => set('staffLabel', e.target.value)} /><p className="msg">{fe.staffLabel}</p></div>
+        <ListEdit label={f.staffLabel || '담당'} items={f.staff} onChange={v => set('staff', v)} />
+        <p className="caption" style={{ marginTop: 8 }}>담당 목록이 있으면 예약할 때 꼭 골라야 해요. 비워 두면 나누지 않아요.</p>
+      </div>
+
+      {f.apptEnabled && <>
+        <h2 className="sec">알림</h2>
+        <div className="card">
+          <div className="field"><label>예약 몇 시간 전에 알릴까요 <span className="opt">여러 개 선택</span></label>
+            <div className="pick">{HOURS.map(h => <button key={h} type="button" className={`fchip ${f.remindHoursBefore.includes(h) ? 'on' : ''}`} aria-pressed={f.remindHoursBefore.includes(h)} onClick={() => toggleHour(h)}>{h}시간 전</button>)}</div>
+            <p className="msg">{fe.remindHoursBefore}</p></div>
+          <div className="field"><label>빈자리 제안 유효시간</label>
+            <div className="pick">{MINUTES.map(m => <button key={m} type="button" className={`fchip ${f.offerValidMinutes === m ? 'on' : ''}`} aria-pressed={f.offerValidMinutes === m} onClick={() => set('offerValidMinutes', m)}>{m}분</button>)}</div>
+            <p className="msg">{fe.offerValidMinutes}</p></div>
+          <div className="field"><label htmlFor="tp">알림 문구 <span className="opt">{'{shop} 매장 · {name} 손님 · {when} 예약 시간'}</span></label>
+            <textarea id="tp" className={`inp ${fe.template ? 'err' : ''}`} value={f.template} maxLength={300} onChange={e => set('template', e.target.value)} /><p className="msg">{fe.template}</p>
+            {preview && <div className="preview"><small>미리보기</small><p>{preview}</p></div>}</div>
+        </div>
+      </>}
+
+      <h2 className="sec">시험</h2>
+      <div className="card setlist">
+        <Switch on={shop.sendFailTest} label="발송 실패 시험" sub="켜면 알림 발송이 일부러 실패해요 (바로 적용)" onClick={toggleFail} />
+        {shop.sendFailTest && <button className="btn sec2 wide" onClick={() => nav('noti')}><Icon name="bell" />알림 탭에서 결과 보기</button>}
+      </div>
+
+      <h2 className="sec">매장 추가</h2>
+      <button className="card linkcard tap" onClick={() => setNewOpen(true)}>
+        <span className="si"><Icon name="plus" /></span><span><b>새 매장 만들기</b><small>이름과 업종만 고르면 기본값이 채워져요</small></span><Icon name="chev" />
+      </button>
+
+      {dirty && <div className="dock">
+        <button className="btn ghost" onClick={() => { setF(pick(shop)); setFe({}) }}>되돌리기</button>
+        <button className="btn pri" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
+      </div>}
+
+      <Sheet open={newOpen} onClose={() => setNewOpen(false)} label="새 매장 만들기">
+        <h3>새 매장 만들기</h3>
+        <div className="field"><label htmlFor="nn">매장 이름</label>
+          <input id="nn" className={`inp ${nfe.name ? 'err' : ''}`} value={nn.name} maxLength={40} placeholder="예: 역삼 국밥" onChange={e => setNn(x => ({ ...x, name: e.target.value }))} /><p className="msg">{nfe.name}</p></div>
+        <div className="field"><label>업종</label>
+          <div className="pick">{INDS.map(i => <button key={i} type="button" className={`fchip ${nn.industry === i ? 'on' : ''}`} aria-pressed={nn.industry === i} onClick={() => setNn(x => ({ ...x, industry: i }))}><Icon name={indIcon(i)} />{IND[i]}</button>)}</div>
+          <p className="msg">{nfe.industry}</p>
+          {nn.industry && presets.find(p => p.industry === nn.industry) && (() => { const p = presets.find(x => x.industry === nn.industry)!; return <p className="caption">{p.serviceLabel}: {p.services.join(', ') || '없음'} · {p.staffLabel}: {p.staff.join(', ') || '없음'} · {[p.apptEnabled && '시간 예약', p.queueEnabled && '현장 순번'].filter(Boolean).join(' + ')}</p> })()}
+        </div>
+        <div className="btns"><button className="btn pri" onClick={createShop}>만들기</button></div>
+      </Sheet>
     </>
   )
 }
