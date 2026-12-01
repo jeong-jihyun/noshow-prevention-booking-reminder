@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { Icon } from './icons'
 import Home from './screens/Home'
 import Placeholder from './screens/Placeholder'
+import Appointments from './screens/Appointments'
+import AppointmentForm from './screens/AppointmentForm'
+import AppointmentDetail from './screens/AppointmentDetail'
+import { Toaster } from './ui'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
 export const TABS = [
@@ -14,15 +18,20 @@ export const TABS = [
 ] as const
 export type TabId = (typeof TABS)[number]['id']
 
-const fromHash = (): TabId => {
-  const h = location.hash.replace('#', '')
-  return (TABS.find(t => t.id === h)?.id ?? 'home') as TabId
+type Route = { tab: TabId; sub: string[]; query: URLSearchParams }
+const parse = (): Route => {
+  const raw = location.hash.replace(/^#\/?/, '')
+  const [path, qs = ''] = raw.split('?')
+  const [first, ...sub] = path.split('/').filter(Boolean)
+  const tab = (TABS.find(t => t.id === first)?.id ?? 'home') as TabId
+  return { tab, sub, query: new URLSearchParams(qs) }
 }
 
 export default function App() {
-  const [tab, setTab] = useState<TabId>(fromHash)
+  const [route, setRoute] = useState<Route>(parse)
+  const tab = route.tab
   useEffect(() => {
-    const on = () => setTab(fromHash())
+    const on = () => { setRoute(parse()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
@@ -40,11 +49,23 @@ export default function App() {
         ))}
       </nav>
       <main className="main">
-        <div className="page" key={tab}>
-          <header className="topbar"><h1><span className="shop">예시 헤어샵</span>{cur.label}</h1></header>
-          {tab === 'home' ? <Home /> : <Placeholder tab={cur} />}
+        <div className={`page ${route.sub.length ? 'push' : ''}`} key={location.hash}>
+          {route.sub.length === 0 && <header className="topbar"><h1><span className="shop">예시 헤어샵</span>{cur.label}</h1></header>}
+          <Screen r={route} cur={cur} />
         </div>
+        <Toaster />
       </main>
     </div>
   )
+}
+
+function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
+  if (r.tab === 'home') return <Home />
+  if (r.tab === 'appts') {
+    const [a, b] = r.sub
+    if (a === 'new') return <AppointmentForm presetDate={r.query.get('date') || undefined} />
+    if (a && /^\d+$/.test(a)) return b === 'edit' ? <AppointmentForm id={Number(a)} /> : <AppointmentDetail id={Number(a)} />
+    return <Appointments />
+  }
+  return <Placeholder tab={cur} />
 }

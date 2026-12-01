@@ -1,0 +1,72 @@
+/* 서버 API 연결 (docs API 설계서 — 성공 {data, meta}, 오류 {error:{code,message,fieldErrors}}) */
+export const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
+
+export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' | 'noshow'
+export type Appt = {
+  id: number; customerName: string; phone?: string; phoneMasked: string; slotAt: string
+  status: Status; note: string; createdAt: string; updatedAt: string
+  reminders?: { hours: number; sentAt: string }[]
+}
+export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number } }
+
+export class ApiErr extends Error {
+  constructor(public status: number, public code: string, message: string, public fieldErrors: Record<string, string> = {}) { super(message) }
+}
+
+async function req<T>(path: string, init?: RequestInit): Promise<Page<T>> {
+  if (!API) throw new ApiErr(0, 'NO_API', '서버 주소가 설정되지 않았어요')
+  let r: Response
+  try {
+    r = await fetch(API + path, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) } })
+  } catch {
+    throw new ApiErr(0, 'NETWORK', '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요 (무료 서버가 깨어나는 중일 수 있어요)')
+  }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) {
+    const e = j.error || {}
+    throw new ApiErr(r.status, e.code || 'ERROR', e.message || `오류 (${r.status})`, e.fieldErrors || {})
+  }
+  return j
+}
+
+export const api = {
+  list: (q: Record<string, string | number | undefined>) => {
+    const s = new URLSearchParams()
+    Object.entries(q).forEach(([k, v]) => v !== undefined && v !== '' && s.set(k, String(v)))
+    return req<Appt[]>(`/api/v1/appointments?${s}`)
+  },
+  get: (id: number) => req<Appt>(`/api/v1/appointments/${id}`),
+  create: (b: { customerName: string; phone: string; slotAt: string; note: string }) =>
+    req<Appt>('/api/v1/appointments', { method: 'POST', body: JSON.stringify(b) }),
+  update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; note: string }>) =>
+    req<Appt>(`/api/v1/appointments/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+}
+
+/* 화면 공통 도우미 */
+export const STATUS: Record<Status, { label: string; cls: string }> = {
+  booked: { label: '확인대기', cls: 's-booked' },
+  confirmed: { label: '예약확정', cls: 's-confirmed' },
+  offered: { label: '제안중', cls: 's-offered' },
+  done: { label: '방문완료', cls: 's-done' },
+  noshow: { label: '노쇼', cls: 's-noshow' },
+  cancelled: { label: '취소', cls: 's-cancelled' },
+}
+const WD = '일월화수목금토'
+/** 한국 시간 기준 오늘 YYYY-MM-DD */
+export function todayKst(offsetDays = 0) {
+  const d = new Date(Date.now() + 9 * 3600e3 + offsetDays * 86400e3)
+  return d.toISOString().slice(0, 10)
+}
+export function dayLabel(ymd: string) {
+  const [y, m, d] = ymd.split('-').map(Number)
+  const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+  return { md: `${m}.${d}`, wd: WD[w], d }
+}
+/** 숫자만 입력해도 010-1234-5678 로 */
+export function hyphen(v: string) {
+  const d = v.replace(/\D/g, '').slice(0, 11)
+  if (d.length < 4) return d
+  if (d.length < 8) return `${d.slice(0, 3)}-${d.slice(3)}`
+  return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`
+}
+export const PHONE_RE = /^01[016789]-?\d{3,4}-?\d{4}$/
