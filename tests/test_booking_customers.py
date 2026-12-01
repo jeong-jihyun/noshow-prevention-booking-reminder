@@ -49,7 +49,7 @@ def test_visitor_request_booking_and_enter(client, monkeypatch):
     assert r2["staff"] == "지훈"
     full = client.get("/api/v1/public/shops/1/slots", params={"date": "2031-03-05"}).json()["data"][0]
     assert full["available"] is False
-    assert client.post("/api/v1/public/shops/1/appointments", json=body | {"phone": "010-6666-7777"}).json()["error"]["code"] == "SLOT_TAKEN"
+    assert client.post("/api/v1/public/shops/1/appointments", json=body | {"phone": "010-6666-7777"}).json()["error"]["code"] == "SLOT_ALREADY_BOOKED"
     assert client.post("/api/v1/public/shops/1/appointments", json=body | {"time": "10:07"}).json()["error"]["fieldErrors"]["time"]
     st = client.get(f"/api/v1/appointments/{a['id']}").json()["data"]
     assert st["source"] == "visitor"

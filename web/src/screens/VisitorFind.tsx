@@ -68,7 +68,7 @@ export function BookForm({ shopId }: { shopId: number }) {
       const r = await papi.book(shopId, { ...f, customerName: f.customerName.trim(), consent })
       myPhone.set(f.phone); try { localStorage.setItem('noshow.myName', f.customerName.trim()) } catch { /* 무시 */ }
       setDone(r.data)
-    } catch (x) { const er = x as ApiErr; setFe(er.fieldErrors || {}); toast(er.message); if (er.code === 'SLOT_TAKEN') set('time', '') } finally { setBusy(false) }
+    } catch (x) { const er = x as ApiErr; setFe(er.fieldErrors || {}); toast(er.message); if (er.code === 'SLOT_ALREADY_BOOKED') set('time', '') } finally { setBusy(false) }
   }
 
   if (err) return <div className="card errbox"><b>열지 못했어요</b><p>{err}</p></div>

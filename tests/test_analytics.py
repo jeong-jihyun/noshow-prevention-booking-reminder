@@ -39,6 +39,14 @@ def test_noshow_stats(client, monkeypatch):
     # 손님 명부에도 같은 배지
     book = {x["name"]: x for x in client.get("/api/v1/customers", params={"shopId": 1}).json()["data"]}
     assert book["박노쇼"]["warn"] is True and book["홍길동"]["warn"] is False
+    assert d["queue"] == {"enabled": False, "total": 0, "seated": 0, "noshow": 0, "cancelled": 0, "noshowRate": None}
+    client.patch("/api/v1/shops/1", json={"queueEnabled": True})
+    monkeypatch.setenv("FAKE_NOW", "2031-03-05 12:00")
+    q1 = client.post("/api/v1/queue", json={"shopId": 1, "phone": "01011110000", "consent": True}).json()["data"]
+    q2 = client.post("/api/v1/queue", json={"shopId": 1, "phone": "01011110001", "consent": True}).json()["data"]
+    client.post(f"/api/v1/queue/{q1['id']}/seat"); client.post(f"/api/v1/queue/{q2['id']}/noshow")
+    qd = client.get(A, params={"shopId": 1, "dateFrom": "2031-03-01", "dateTo": "2031-03-31"}).json()["data"]["queue"]
+    assert (qd["total"], qd["seated"], qd["noshow"], qd["noshowRate"]) == (2, 1, 1, 50.0)
     # 다른 기간은 비어 있음
     e = client.get(A, params={"shopId": 1, "dateFrom": "2031-04-01", "dateTo": "2031-04-30"}).json()["data"]
     assert e["totals"]["appointments"] == 0 and e["totals"]["noshowRate"] is None and e["customers"] == []

@@ -100,7 +100,8 @@ export default function Queue() {
   const pretty = hyphen(d)
 
   return (
-    <>
+    <div className="qwrap">
+      <div className="qleft">
       <div className="card keypad">
         <div className={`kdisp ${warn ? 'err' : ''}`} aria-live="polite">
           <b>{pretty || '010'}</b>
@@ -132,6 +133,8 @@ export default function Queue() {
         <button className="btn ghost" onClick={() => setQrOpen(true)}><Icon name="qr" />입구 QR</button>
         <a className="btn ghost" href={`${selfUrl}?kiosk=1`} target="_blank" rel="noreferrer"><Icon name="store" />입구 태블릿 화면</a>
       </div>
+      </div>
+      <section className="qright" aria-label="오늘 순번 목록">
 
       <div className="seg" role="tablist" style={{ marginTop: 8 }}>
         {([['wait', `대기 ${by.wait.length}`], ['called', `호출 ${by.called.length}`], ['done', `끝남 ${by.done.length}`]] as [Seg, string][]).map(([k, t]) =>
@@ -154,6 +157,7 @@ export default function Queue() {
         </div>
       ))}
 
+      </section>
       <Sheet open={qrOpen} onClose={() => setQrOpen(false)} label="입구 QR">
         <h3>입구에 붙일 QR</h3>
         <p>손님이 폰으로 찍으면 번호만 넣고 바로 줄을 서요. 순번표와 남은 팀 수도 폰으로 봐요.</p>
@@ -161,6 +165,6 @@ export default function Queue() {
         <p className="muted" style={{ wordBreak: 'break-all', fontSize: 12 }}>{selfUrl}</p>
         <div className="btns"><button className="btn pri" onClick={() => window.print()}>인쇄하기</button></div>
       </Sheet>
-    </>
+    </div>
   )
 }

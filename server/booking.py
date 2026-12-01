@@ -126,7 +126,7 @@ def request_booking(shop_id: int, body: BookIn):
         cands = [body.staff] if body.staff else (s["staff"] or [""])
         free = [x for x in cands if x not in busy]
         if not free:
-            raise ApiError(409, "SLOT_TAKEN", "그 시간은 방금 찼어요. 다른 시간을 골라 주세요", {"time": "다른 시간을 골라 주세요"})
+            raise ApiError(409, "SLOT_ALREADY_BOOKED", "그 시간은 방금 찼어요. 다른 시간을 골라 주세요", {"time": "다른 시간을 골라 주세요"})
         memo = f"{body.party}명" if s["party_enabled"] and body.party > 1 else ""
         memo = " · ".join(x for x in (memo, body.note.strip()[:200]) if x)
         try:
@@ -134,7 +134,7 @@ def request_booking(shop_id: int, body: BookIn):
                 values(%s,%s,%s,%s,%s,%s,%s,now(),'visitor') returning *""",
                           (shop_id, body.customerName.strip()[:20], phone, slot, body.service, free[0], memo)).fetchone()
         except psycopg.errors.UniqueViolation:
-            raise ApiError(409, "SLOT_TAKEN", "그 시간은 방금 찼어요. 다른 시간을 골라 주세요", {"time": "다른 시간을 골라 주세요"})
+            raise ApiError(409, "SLOT_ALREADY_BOOKED", "그 시간은 방금 찼어요. 다른 시간을 골라 주세요", {"time": "다른 시간을 골라 주세요"})
         touch(c, shop_id, phone, body.customerName)
     return {"data": {"id": r["id"], "shop": {"id": s["id"], "name": s["name"]}, "slotAt": r["slot"], "service": r["service"],
                      "staff": r["staff"], "staffLabel": s["staff_label"], "status": r["status"], "checkinToken": r["checkin_token"]}, "meta": {}}

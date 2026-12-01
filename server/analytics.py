@@ -59,6 +59,10 @@ def noshow_stats(shopId: int = 1, dateFrom: Optional[str] = None, dateTo: Option
         wf = c.execute("""select count(*) offers, count(*) filter (where status='accepted') accepted from waitlist
             where shop_id=%(s)s and offered_slot is not null and substr(offered_slot,1,10) between %(f)s and %(t)s""", a).fetchone()
 
+        # 현장 순번: 입장(=방문) 대비 불참 (10단계)
+        qs = c.execute("""select count(*) total, count(*) filter (where status='seated') seated, count(*) filter (where status='noshow') noshow,
+              count(*) filter (where status='cancelled') cancelled from queue where shop_id=%(s)s and qdate between %(f)s and %(t)s""", a).fetchone()
+
     by_wd = {r["d"]: r for r in wd}
     weekdays = [{"weekday": d, "label": "월화수목금토일"[d - 1], **_cnt(by_wd.get(d, {"done": 0, "noshow": 0}))} for d in range(1, 8)]
     customers = [{"key": r["k"], "name": r["name"], "phoneMasked": mask(r["k"]), "appointments": r["total"], **_cnt(r),
@@ -72,6 +76,8 @@ def noshow_stats(shopId: int = 1, dateFrom: Optional[str] = None, dateTo: Option
         "byHour": [{"hour": r["h"], **_cnt(r)} for r in hr],
         "byStaff": [{"staff": r["staff"] or "지정 안 함", "appointments": r["total"], **_cnt(r)} for r in st],
         "waitFill": {"offers": wf["offers"], "accepted": wf["accepted"]},
+        "queue": {"enabled": sh["queue_enabled"], "total": qs["total"], "seated": qs["seated"], "noshow": qs["noshow"],
+                  "cancelled": qs["cancelled"], "noshowRate": rate(qs["seated"], qs["noshow"])},
         "customers": customers,
         "staffLabel": sh["staff_label"],
         "warnThreshold": WARN_NOSHOW,

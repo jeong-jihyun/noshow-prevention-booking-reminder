@@ -70,7 +70,9 @@ export default function Stats() {
 
       {err && <ErrorBox msg={err} onRetry={load} />}
       {!err && !d && !bad && <Skeleton n={3} />}
+      {d && t && shop && !shop.apptEnabled && <p className="caption">이 매장은 시간 예약을 쓰지 않아서 현장 순번만 보여요.</p>}
       {d && t && <>
+        {shop?.apptEnabled !== false && <>
         <section className="hero stat-hero">
           <div className="lbl">노쇼율</div>
           <div className="big">{t.noshowRate === null ? '–' : `${t.noshowRate}%`}</div>
@@ -98,6 +100,21 @@ export default function Stats() {
         <div className="card list">{d.byStaff.length === 0 ? <p className="muted" style={{ padding: '12px 0' }}>예약이 없어요</p>
           : d.byStaff.map(s => <div key={s.staff} className="hrow"><div><b>{s.staff}</b><p>예약 {s.appointments} · 방문 {s.done} · 노쇼 {s.noshow}</p></div><b className={s.noshow ? 'bad' : ''}>{pct(s)}</b></div>)}</div>
 
+        </>}
+        {(d.queue.enabled || d.queue.total > 0) && <>
+          <h2 className="sec">현장 순번 <small>입장 대비 불참</small></h2>
+          <div className="card">
+            <div className="stat4" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
+              <div><b>{d.queue.total}</b><span>받은 순번</span></div>
+              <div><b>{d.queue.seated}</b><span>입장</span></div>
+              <div><b className={d.queue.noshow ? 'bad' : ''}>{d.queue.noshow}</b><span>불참</span></div>
+              <div><b>{d.queue.noshowRate === null ? '–' : `${d.queue.noshowRate}%`}</b><span>불참률</span></div>
+            </div>
+            {d.queue.cancelled > 0 && <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>손님이 스스로 취소한 {d.queue.cancelled}건은 불참률에 넣지 않아요</p>}
+          </div>
+        </>}
+
+        {shop?.apptEnabled !== false && <>
         <div className="card fill">
           <span className="si"><Icon name="wait" /></span>
           <div><b>대기자로 빈자리 채움</b><p>제안 {d.waitFill.offers}건 중 <b>{d.waitFill.accepted}건 수락</b>{d.waitFill.offers ? ` (${Math.round(100 * d.waitFill.accepted / d.waitFill.offers)}%)` : ''}</p></div>
@@ -114,6 +131,7 @@ export default function Stats() {
               <Icon name="chev" />
             </button>))}
         <p className="caption">'주의'는 이 매장에서 노쇼가 {d.warnThreshold}번 이상인 손님이에요. 예약은 그대로 받을 수 있어요.</p>
+        </>}
       </>}
     </>
   )

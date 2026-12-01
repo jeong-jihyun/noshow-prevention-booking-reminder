@@ -35,6 +35,7 @@ export type NoshowStats = {
   byHour: (StatCount & { hour: number })[]
   byStaff: (StatCount & { staff: string; appointments: number })[]
   waitFill: { offers: number; accepted: number }
+  queue: { enabled: boolean; total: number; seated: number; noshow: number; cancelled: number; noshowRate: number | null }
   customers: (StatCount & { key: string; name: string; phoneMasked: string; appointments: number; noshowAll: number; warn: boolean })[]
   staffLabel: string; warnThreshold: number
 }

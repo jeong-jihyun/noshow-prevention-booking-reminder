@@ -23,7 +23,7 @@ from .queue import router as queue_router, pub as queue_pub
 from .booking import router as booking_router
 
 KST = timezone(timedelta(hours=9))
-VERSION = "0.9.1-step9b"
+VERSION = "1.0.0-step10"
 
 app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
