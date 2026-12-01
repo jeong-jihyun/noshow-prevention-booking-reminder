@@ -18,6 +18,7 @@ from noshow import core
 from .clock import now_kst, now_slot
 from .errors import ApiError
 from .waitlist import expire_due, offer_next
+from .notify import send_due
 
 router = APIRouter(prefix="/api/v1", tags=["상태 처리"])
 
@@ -72,7 +73,7 @@ def noshow(appt_id: int):
 @router.post("/jobs/tick")
 def tick():
     """주기 작업. GitHub Actions(10분마다)와 화면을 열 때 호출. 여러 번 불려도 결과가 같다(멱등).
-    노쇼 판정 + 대기자 제안 만료(core.expire_offers). 6단계에서 알림 발송이 더해진다."""
+    노쇼 판정 + 대기자 제안 만료(core.expire_offers) + 예약 알림 발송(core.send_due, 매장마다)."""
     now = now_slot()
     with db.tx() as c:
         n = c.execute("update appts set status='noshow', status_changed_at=now(), updated_at=now() "
@@ -82,4 +83,8 @@ def tick():
         c.execute("update appts set status='cancelled', status_changed_at=now(), updated_at=now(), cancel_reason='시간 지남' where status='offered' and slot <= %s", (now,))
         c.execute("update waitlist set status='expired' where status='waiting' and wait_date || ' ' || time_to <= %s", (now,))
         c.execute("update waitlist set status='expired' where status='offered' and offered_slot <= %s", (now,))
-    return {"data": {"now": now, "noshowMarked": n, "offersExpired": e}, "meta": {}}
+        sent = failed = 0
+        for sh in c.execute("select * from shops order by id").fetchall():
+            r = send_due(c, sh)
+            sent += r["sent"]; failed += r["failed"]
+    return {"data": {"now": now, "noshowMarked": n, "offersExpired": e, "remindersSent": sent, "remindersFailed": failed}, "meta": {}}

@@ -59,6 +59,7 @@ def out(r: dict, full_phone: bool = False) -> dict:
     if full_phone:
         o["phone"] = r["phone"]
         o["checkinToken"] = r.get("checkin_token")  # 손님 QR 화면 주소에 쓰는 코드 (매장 직원에게만)
+        o["accessCode"] = r.get("access_code")      # 방문자 앱 로그인 코드 4자리 (매장이 손님에게 알려 줌)
     return o
 
 

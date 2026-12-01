@@ -15,9 +15,11 @@ from .shops import router as shops_router
 from .customers import router as customers_router
 from .public import router as public_router
 from .checkin import router as checkin_router
+from .notify import router as notify_router
+from .visitor import router as visitor_router
 
 KST = timezone(timedelta(hours=9))
-VERSION = "0.5.3-qr-checkin"
+VERSION = "0.6.0-split"
 
 app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
@@ -30,6 +32,8 @@ app.include_router(shops_router)
 app.include_router(customers_router)
 app.include_router(public_router)
 app.include_router(checkin_router)
+app.include_router(notify_router)
+app.include_router(visitor_router)
 
 
 @app.get("/api/v1/health")

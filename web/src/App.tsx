@@ -12,8 +12,6 @@ import Offer from './screens/Offer'
 import { api } from './api'
 import { ShopProvider, ShopSwitch } from './shop'
 import { Customers, CustomerDetailView } from './screens/Customers'
-import Board from './screens/Board'
-import Ticket from './screens/Ticket'
 import Scan from './screens/Scan'
 import { Icon as Ic } from './icons'
 
@@ -28,15 +26,13 @@ export const TABS = [
 ] as const
 export type TabId = (typeof TABS)[number]['id']
 
-type Route = { tab: TabId; sub: string[]; query: URLSearchParams; join?: number; ticket?: string }
+type Route = { tab: TabId; sub: string[]; query: URLSearchParams }
 const parse = (): Route => {
   const raw = location.hash.replace(/^#\/?/, '')
   const [path, qs = ''] = raw.split('?')
   const [first, ...sub] = path.split('/').filter(Boolean)
   const tab = (TABS.find(t => t.id === first)?.id ?? 'home') as TabId
-  const join = first === 'status' || first === 'join' ? Number(sub[0]) || 1 : undefined
-  const ticket = first === 'ticket' ? sub[0] || '-' : undefined
-  return { tab, sub, query: new URLSearchParams(qs), join, ticket }
+  return { tab, sub, query: new URLSearchParams(qs) }
 }
 
 export default function App() {
@@ -52,10 +48,7 @@ export default function App() {
   const go = (id: TabId) => { location.hash = id; window.scrollTo(0, 0) }
   const cur = TABS.find(t => t.id === tab)!
 
-  // 손님용 대기 현황판 (매장 화면·하단 탭 없이, 보기만)
-  if (route.join) return <main className="main solo"><Board shopId={route.join} /></main>
-  // 손님용 예약 QR (직원이 찍으면 방문완료)
-  if (route.ticket) return <main className="main solo"><Ticket token={route.ticket} /></main>
+  // 손님 화면(예약 QR·대기 현황판)은 방문자용 앱으로 옮겼다 (VisitorApp)
   return (
     <ShopProvider>
     <div className="app">

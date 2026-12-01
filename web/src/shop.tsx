@@ -4,8 +4,8 @@ import { Icon } from './icons'
 import { Sheet } from './ui'
 
 /* 지금 보고 있는 매장. 고른 매장은 이 기기에 기억한다 */
-type Ctx = { shop: Shop | null; shops: Shop[]; choose: (id: number) => void; error: string | null }
-const ShopCtx = createContext<Ctx>({ shop: null, shops: [], choose: () => {}, error: null })
+type Ctx = { shop: Shop | null; shops: Shop[]; choose: (id: number) => void; error: string | null; reload: () => void }
+const ShopCtx = createContext<Ctx>({ shop: null, shops: [], choose: () => {}, error: null, reload: () => {} })
 export const useShop = () => useContext(ShopCtx)
 const KEY = 'noshow.shopId'
 
@@ -13,10 +13,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [shops, setShops] = useState<Shop[]>([])
   const [id, setId] = useState<number>(() => { try { return Number(localStorage.getItem(KEY)) || 1 } catch { return 1 } })
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { api.shops().then(r => setShops(r.data)).catch(e => setError((e as Error).message)) }, [])
+  const reload = useCallback(() => { api.shops().then(r => setShops(r.data)).catch(e => setError((e as Error).message)) }, [])
+  useEffect(reload, [reload])
   const choose = useCallback((n: number) => { setId(n); try { localStorage.setItem(KEY, String(n)) } catch { /* 저장 못 해도 동작 */ } }, [])
   const shop = shops.find(s => s.id === id) ?? shops[0] ?? null
-  return <ShopCtx.Provider value={{ shop, shops, choose, error }}>{children}</ShopCtx.Provider>
+  return <ShopCtx.Provider value={{ shop, shops, choose, error, reload }}>{children}</ShopCtx.Provider>
 }
 
 const IND: Record<string, string> = { clinic: '병원', salon: '미용실', etc: '기타' }

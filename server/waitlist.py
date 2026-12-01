@@ -84,9 +84,12 @@ def offer_next(c, shop_id: int, staff: str, slot: str, only_id: int | None = Non
     exp = (now_kst() + timedelta(minutes=sh["offer_valid_minutes"])).strftime(SEC)
     w = c.execute("update waitlist set status='offered', offer_expires=%s, offered_slot=%s, offered_staff=%s, slot=%s where id=%s returning *",
                   (exp, slot, staff, slot, w["id"])).fetchone()
-    c.execute("insert into appts(shop_id,name,phone,slot,service,staff,status,memo) values(%s,%s,%s,%s,%s,%s,'offered','대기자 제안')",
-              (shop_id, w["name"], w["phone"], slot, w["service"], staff))
-    return w_out(w, sh=sh)
+    c.execute("insert into appts(shop_id,name,phone,slot,service,staff,status,memo,consent_at) values(%s,%s,%s,%s,%s,%s,'offered','대기자 제안',%s)",
+              (shop_id, w["name"], w["phone"], slot, w["service"], staff, w.get("consent_at")))
+    o = w_out(w, sh=sh)
+    from .notify import log_offer
+    log_offer(c, shop_id, w["name"], w["phone"], o["message"])  # 보낼 문자 기록 (실제 발송 없음)
+    return o
 
 
 def _release(c, w: dict, status: str, reason: str):

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiErr, dayLabel, nowSlot, type Appt } from '../api'
+import { api, ApiErr, dayLabel, nowSlot, VISITOR_BASE, type Appt } from '../api'
 
 const addMin = (slot: string, m: number) => { const t = new Date(slot.replace(' ', 'T') + ':00+09:00').getTime() + m * 60000; return new Date(t + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') }
 import { Icon } from '../icons'
@@ -46,12 +46,12 @@ export default function AppointmentDetail({ id }: { id: number }) {
   const inWindow = now >= winFrom && now <= winTo
   const past = now > winTo   // QR 인정 시간이 끝남
   const active = a.status === 'booked' || a.status === 'confirmed'
-  const ticketUrl = a.checkinToken ? `${location.origin}${location.pathname}#ticket/${a.checkinToken}` : ''
+  const ticketUrl = a.checkinToken ? `${VISITOR_BASE}/#ticket/${a.checkinToken}` : ''
   async function shareTicket() {
-    const text = `[${a!.customerName}님 예약 QR] 매장 카운터에서 이 화면을 보여 주세요\n${ticketUrl}`
+    const text = `[${a!.customerName}님 예약] 방문하면 카운터에서 QR을 보여 주세요\n${ticketUrl}\n\n내 예약 전체 보기: ${VISITOR_BASE}\n휴대폰 번호 + 예약 코드 ${a!.accessCode}`
     try {
-      if (navigator.share) { await navigator.share({ title: '예약 QR', text, url: ticketUrl }); return }
-      await navigator.clipboard.writeText(ticketUrl); toast('손님 QR 링크를 복사했어요 · 카톡·문자로 보내 주세요')
+      if (navigator.share) { await navigator.share({ title: '예약 안내', text }); return }
+      await navigator.clipboard.writeText(text); toast('손님 안내 글(QR 링크·예약 코드)을 복사했어요 · 카톡·문자로 보내 주세요')
     } catch { /* 공유 취소 */ }
   }
 
@@ -61,6 +61,7 @@ export default function AppointmentDetail({ id }: { id: number }) {
       <div className="card">
         <div className="dhead"><div><button className="namelink" onClick={() => a.phone && nav(`appts/customers/${a.phone.replace(/-/g, '')}`)}>{a.customerName}<Icon name="chev" /></button>{a.phone && <a href={`tel:${tel}`} className="tel"><Icon name="phone" />{a.phone}</a>}</div><Badge s={a.status} /></div>
         <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}</b></div>
+        {a.accessCode && <div className="row"><span>방문자 앱 코드</span><b className="code">{a.accessCode}</b></div>}
         <div className="row"><span>QR 방문 확인</span><b>{a.checkedInAt ? `${a.checkedInAt.slice(11, 16)} 확인됨` : `${winFrom.slice(11)} ~ ${winTo.slice(11)} 가능`}</b></div>
         {(() => { const sh = shops.find(x => x.id === a.shopId); return <>
           <div className="row"><span>매장</span><b>{sh?.name ?? '-'}</b></div>
@@ -83,7 +84,7 @@ export default function AppointmentDetail({ id }: { id: number }) {
       {active && !past && ticketUrl && (
         <button className="card linkcard tap" onClick={shareTicket}>
           <span className="si"><Icon name="share" /></span>
-          <span><b>손님에게 예약 QR 보내기</b><small>링크를 카톡·문자로 보내면 손님 휴대폰에 QR이 떠요</small></span><Icon name="chev" />
+          <span><b>손님에게 예약 안내 보내기</b><small>예약 QR 링크 + 방문자 앱 코드를 카톡·문자로 보내요</small></span><Icon name="chev" />
         </button>
       )}
       {active && !past && (

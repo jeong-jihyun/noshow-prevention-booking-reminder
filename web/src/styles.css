@@ -297,3 +297,8 @@ a.btn{text-decoration:none;color:var(--ink)}
 .tguide{font-weight:700;margin-bottom:6px}
 .tdone{margin:18px 0 6px}.tdone h2{font-size:20px;margin-top:8px}
 .ticket.done{background:linear-gradient(180deg,#fff,var(--success-soft))}
+
+/* ===== 방문자 앱 ===== */
+.inp.code{font-size:24px;letter-spacing:12px;text-align:center;font-weight:800}
+b.code{font-size:18px;letter-spacing:4px;color:var(--primary)}
+.namelink svg{transform:none}

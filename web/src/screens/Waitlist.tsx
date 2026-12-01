@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiErr, dayLabel, WSTATUS, type Summary, type WEntry, type WGroup } from '../api'
+import { api, ApiErr, dayLabel, VISITOR_BASE, WSTATUS, type Summary, type WEntry, type WGroup } from '../api'
 import { Icon } from '../icons'
 import { ErrorBox, fmt, nav, Sheet, Skeleton, toast, useRemain } from '../ui'
 import { Chips, useShop } from '../shop'
@@ -125,7 +125,7 @@ function OfferPick({ e, onDone }: { e: WEntry; onDone: () => void }) {
 
 /** 손님용 대기 현황판 링크 + QR (손님은 보기만, 개인정보 없음) */
 function ShareLink({ shopId, name }: { shopId: number; name: string }) {
-  const url = `${location.origin}${location.pathname}#status/${shopId}`
+  const url = `${VISITOR_BASE}/#status/${shopId}`  // 방문자용 앱의 현황판
   const qr = qrcode(0, 'M'); qr.addData(url); qr.make()
   const svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })
   async function copy() {

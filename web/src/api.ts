@@ -1,11 +1,13 @@
 /* 서버 API 연결 (docs API 설계서 — 성공 {data, meta}, 오류 {error:{code,message,fieldErrors}}) */
 export const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? ''
+/** 방문자용 앱 주소 (매장 앱에서 손님에게 보내는 링크) */
+export const VISITOR_BASE = ((import.meta.env.VITE_VISITOR_BASE as string | undefined) || 'https://noshow-zero-two.vercel.app').replace(/\/$/, '')
 
 export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' | 'noshow'
-export type Shop = { id: number; name: string; industry: 'clinic' | 'salon' | 'etc'; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number }
+export type Shop = { id: number; name: string; industry: 'clinic' | 'salon' | 'etc'; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number; sendFailTest: boolean }
 export type Appt = {
   id: number; shopId: number; service: string; staff: string; customerName: string; phone?: string; phoneMasked: string; slotAt: string
-  status: Status; note: string; cancelReason?: string; consentAt?: string | null; checkedInAt?: string | null; checkinToken?: string; createdAt: string; updatedAt: string
+  status: Status; note: string; cancelReason?: string; consentAt?: string | null; checkedInAt?: string | null; checkinToken?: string; accessCode?: string; createdAt: string; updatedAt: string
   reminders?: { hours: number; sentAt: string }[]
 }
 export type WStatus = 'waiting' | 'offered' | 'accepted' | 'declined' | 'expired'
@@ -17,13 +19,15 @@ export type Customer = { key: string; name: string; phoneMasked: string; appoint
 export type CustomerDetail = Customer & { phone: string; appointmentsList: Appt[]; waitlistList: WEntry[] }
 export type PublicBoard = { shop: { id: number; name: string; industry: string }; today: string; waitingToday: number; offeringToday: number; filledToday: number; waitingAll: number; days: { date: string; waiting: number; offering: number }[]; updatedAt: string }
 export type Ticket = { shop: { name: string; industry: string }; customerName: string; slotAt: string; service: string; staff: string; serviceLabel: string; staffLabel: string; status: Status; checkedInAt: string | null; windowFrom: string; windowTo: string; token: string }
-export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
+export type DueItem = { appointmentId: number; customerName: string; phoneMasked: string; slotAt: string; status: Status; hours: number; text: string; retry: boolean }
+export type SendLog = { id: number; appointmentId: number | null; kind: 'reminder' | 'offer'; hours: number | null; customerName: string; phoneMasked: string; text: string; result: 'sent' | 'failed'; error: string; createdAt: string }
+export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; sendFailTest?: boolean; remindHoursBefore?: number[]; counts?: Record<string, number>; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
 
 export class ApiErr extends Error {
   constructor(public status: number, public code: string, message: string, public fieldErrors: Record<string, string> = {}) { super(message) }
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<Page<T>> {
+export async function req<T>(path: string, init?: RequestInit): Promise<Page<T>> {
   if (!API) throw new ApiErr(0, 'NO_API', '서버 주소가 설정되지 않았어요')
   let r: Response
   try {
@@ -64,6 +68,11 @@ export const api = {
   customer: (shopId: number, key: string) => req<CustomerDetail>(`/api/v1/customers/${key}?shopId=${shopId}`),
   checkin: (code: string, shopId?: number) => req<Appt>('/api/v1/checkin', { method: 'POST', body: JSON.stringify({ code, shopId }) }),
   pubTicket: (token: string) => req<Ticket>(`/api/v1/public/tickets/${token}`),
+  due: (shopId: number) => req<DueItem[]>(`/api/v1/notifications/due?shopId=${shopId}`),
+  sendLog: (shopId: number, q: { result?: string; kind?: string } = {}) => req<SendLog[]>(`/api/v1/notifications?${new URLSearchParams({ shopId: String(shopId), ...q })}`),
+  dispatch: (shopId: number) => req<{ sent: number; failed: number }>(`/api/v1/notifications/dispatch?shopId=${shopId}`, { method: 'POST' }),
+  preview: (shopId: number, template?: string) => req<{ text: string }>('/api/v1/notifications/preview', { method: 'POST', body: JSON.stringify({ shopId, template }) }),
+  patchShop: (id: number, b: { sendFailTest?: boolean }) => req<Shop>(`/api/v1/shops/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
   pubBoard: (shopId: number) => req<PublicBoard>(`/api/v1/public/shops/${shopId}/status`),
   tick: () => req<{ now: string; noshowMarked: number }>('/api/v1/jobs/tick', { method: 'POST' }),
   update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; service: string; staff: string; note: string }>) =>
@@ -105,3 +114,20 @@ export const PHONE_RE = /^01[016789]-?\d{3,4}-?\d{4}$/
 
 /** 한국 시간 기준 지금 'YYYY-MM-DD HH:MM' */
 export function nowSlot() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') }
+
+/* ===== 방문자 앱 ===== */
+export type VAppt = { id: number; shop: { id: number; name: string; industry: string; serviceLabel: string; staffLabel: string }; customerName: string; slotAt: string; service: string; staff: string; status: Status; checkinToken: string | null; checkedInAt: string | null; windowFrom: string; windowTo: string; canConfirm: boolean; canCancel: boolean }
+export type VMe = { name: string; upcoming: VAppt[]; past: VAppt[]; shops: { id: number; name: string; industry: string }[] }
+const VKEY = 'noshow.visitorToken'
+export const vtoken = {
+  get: () => { try { return localStorage.getItem(VKEY) || '' } catch { return '' } },
+  set: (t: string) => { try { t ? localStorage.setItem(VKEY, t) : localStorage.removeItem(VKEY) } catch { /* 저장 안 됨 */ } },
+}
+const vh = () => ({ headers: { 'X-Visitor-Token': vtoken.get() } })
+export const vapi = {
+  login: (phone: string, code: string) => req<{ token: string; name: string }>('/api/v1/visitor/login', { method: 'POST', body: JSON.stringify({ phone, code }) }),
+  me: () => req<VMe>('/api/v1/visitor/me', vh()),
+  confirm: (id: number) => req<VAppt>(`/api/v1/visitor/me/appointments/${id}/confirm`, { method: 'POST', ...vh() }),
+  cancel: (id: number) => req<VAppt>(`/api/v1/visitor/me/appointments/${id}/cancel`, { method: 'POST', ...vh() }),
+  logout: () => req<{ ok: boolean }>('/api/v1/visitor/logout', { method: 'POST', ...vh() }),
+}
