@@ -16,6 +16,7 @@ import Scan from './screens/Scan'
 import Notifications from './screens/Notifications'
 import Settings from './screens/Settings'
 import Replies from './screens/Replies'
+import Stats from './screens/Stats'
 import { Icon as Ic } from './icons'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
@@ -96,6 +97,7 @@ function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
     return <Waitlist />
   }
   if (r.tab === 'noti') return r.sub[0] === 'reply' ? <Replies /> : <Notifications />
+  if (r.tab === 'stats') return <Stats />
   if (r.tab === 'settings') return <Settings />
   return <Placeholder tab={cur} />
 }

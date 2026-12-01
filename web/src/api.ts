@@ -15,7 +15,18 @@ export type WEntry = { id: number; shopId: number; customerName: string; phoneMa
 export type WGroup = { date: string; entries: WEntry[] }
 export type Offer = WEntry & { offerValidMinutes: number; staffLabel: string; serviceLabel: string; next: WEntry[] }
 export type Summary = { today: string; waitingToday: number; waitingAll: number; offering: number; filledToday: number; openSlots: number }
-export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; qrVisits: number; noshow: number; noshowRate: number | null; lastVisit: string | null; lastActivity: string }
+export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; qrVisits: number; noshow: number; noshowRate: number | null; warn: boolean; lastVisit: string | null; lastActivity: string }
+export type StatCount = { done: number; noshow: number; noshowRate: number | null }
+export type NoshowStats = {
+  period: { from: string; to: string }
+  totals: StatCount & { appointments: number; cancelled: number; upcoming: number; qrVisits: number }
+  byWeekday: (StatCount & { weekday: number; label: string })[]
+  byHour: (StatCount & { hour: number })[]
+  byStaff: (StatCount & { staff: string; appointments: number })[]
+  waitFill: { offers: number; accepted: number }
+  customers: (StatCount & { key: string; name: string; phoneMasked: string; appointments: number; noshowAll: number; warn: boolean })[]
+  staffLabel: string; warnThreshold: number
+}
 export type CustomerDetail = Customer & { phone: string; appointmentsList: Appt[]; waitlistList: WEntry[] }
 export type PublicBoard = { shop: { id: number; name: string; industry: string }; today: string; waitingToday: number; offeringToday: number; filledToday: number; waitingAll: number; days: { date: string; waiting: number; offering: number }[]; updatedAt: string }
 export type Ticket = { shop: { name: string; industry: string }; customerName: string; slotAt: string; service: string; staff: string; serviceLabel: string; staffLabel: string; status: Status; checkedInAt: string | null; windowFrom: string; windowTo: string; token: string }
@@ -66,6 +77,7 @@ export const api = {
   accept: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/accept`, { method: 'POST' }),
   decline: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/decline`, { method: 'POST' }),
   customers: (shopId: number, q: string) => req<Customer[]>(`/api/v1/customers?shopId=${shopId}&q=${encodeURIComponent(q)}`),
+  noshowStats: (shopId: number, from: string, to: string) => req<NoshowStats>(`/api/v1/analytics/noshow?${new URLSearchParams({ shopId: String(shopId), dateFrom: from, dateTo: to })}`),
   customer: (shopId: number, key: string) => req<CustomerDetail>(`/api/v1/customers/${key}?shopId=${shopId}`),
   checkin: (code: string, shopId?: number) => req<Appt>('/api/v1/checkin', { method: 'POST', body: JSON.stringify({ code, shopId }) }),
   pubTicket: (token: string) => req<Ticket>(`/api/v1/public/tickets/${token}`),

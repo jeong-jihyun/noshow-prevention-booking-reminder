@@ -8,6 +8,7 @@ from . import db
 from .appointments import mask, out as appt_out
 from .errors import ApiError
 from .shops import get_shop
+from .analytics import WARN_NOSHOW
 from .waitlist import w_out
 
 router = APIRouter(prefix="/api/v1/customers", tags=["손님 명부"])
@@ -38,7 +39,7 @@ def _phone(k: str) -> str:
 def _row(r: dict) -> dict:
     total = r["done"] + r["noshow"]
     return {"key": r["k"], "name": r["name"], "phoneMasked": mask(r["k"]), "appointments": r["appts"], "waits": r["waits"],
-            "done": r["done"], "qrVisits": r["qr_visits"], "noshow": r["noshow"], "noshowRate": None if not total else round(100 * r["noshow"] / total, 1),
+            "done": r["done"], "qrVisits": r["qr_visits"], "noshow": r["noshow"], "warn": r["noshow"] >= WARN_NOSHOW, "noshowRate": None if not total else round(100 * r["noshow"] / total, 1),
             "lastVisit": r["last_visit"], "lastActivity": r["last_activity"].isoformat(timespec="seconds")}
 
 

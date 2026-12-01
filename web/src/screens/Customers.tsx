@@ -30,7 +30,7 @@ export function Customers() {
       {st.kind === 'ok' && st.rows.map(c => (
         <button key={c.key} className="card cust tap" onClick={() => nav(`appts/customers/${c.key}`)}>
           <span className="av">{c.name.slice(0, 1)}</span>
-          <div className="bd"><b>{c.name}</b><p>{c.phoneMasked}{c.lastVisit ? ` · 최근 방문 ${dayLabel(c.lastVisit.slice(0, 10)).md}` : ''}</p>
+          <div className="bd"><b>{c.name}</b>{c.warn && <span className="badge b-err warnb">주의</span>}<p>{c.phoneMasked}{c.lastVisit ? ` · 최근 방문 ${dayLabel(c.lastVisit.slice(0, 10)).md}` : ''}</p>
             <div className="ctags"><span>예약 {c.appointments}</span><span>대기 {c.waits}</span><span>QR 방문 {c.qrVisits}</span>{c.noshow > 0 && <span className="bad">노쇼 {c.noshow}</span>}</div>
           </div>
           <Icon name="chev" />
@@ -55,12 +55,12 @@ export function CustomerDetailView({ k }: { k: string }) {
     <>
       {bar}
       <div className="card">
-        <div className="dhead"><div><b>{d.name}</b><a href={`tel:${tel}`} className="tel"><Icon name="phone" />{d.phone}</a></div></div>
+        <div className="dhead"><div><b>{d.name}{d.warn && <span className="badge b-err warnb">주의</span>}</b><a href={`tel:${tel}`} className="tel"><Icon name="phone" />{d.phone}</a></div></div>
         <div className="stat4">
           <div><b>{d.appointments}</b><span>예약</span></div><div><b>{d.qrVisits}</b><span>QR 방문</span></div>
           <div><b className={d.noshow ? 'bad' : ''}>{d.noshow}</b><span>노쇼</span></div><div><b>{d.noshowRate === null ? '–' : `${d.noshowRate}%`}</b><span>노쇼율</span></div>
         </div>
-        {d.noshowRate !== null && d.noshowRate >= 50 && <div className="done-note warn"><Icon name="alert" />노쇼가 잦은 손님이에요. 예약 전 한 번 더 확인해 주세요.</div>}
+        {d.warn && <div className="done-note warn"><Icon name="alert" />노쇼가 {d.noshow}번 있었던 손님이에요. 예약 전 한 번 더 확인해 주세요.</div>}
       </div>
       <div className="row2" style={{ margin: '4px 0 6px' }}>
         <button className="btn ghost" onClick={() => nav(`wait/new?${new URLSearchParams({ name: d.name, phone: d.phone })}`)}>대기 등록</button>
