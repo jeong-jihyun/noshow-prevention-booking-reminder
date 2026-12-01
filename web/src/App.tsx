@@ -1,0 +1,50 @@
+import { useEffect, useState } from 'react'
+import { Icon } from './icons'
+import Home from './screens/Home'
+import Placeholder from './screens/Placeholder'
+
+/* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
+export const TABS = [
+  { id: 'home', label: '홈', icon: 'home', ui: 'UI-01', step: 9, desc: '오늘 예약 수, 확인 대기, 취소 슬롯, 제안 중, 오늘 타임라인' },
+  { id: 'appts', label: '예약', icon: 'cal', ui: 'UI-02 · UI-03', step: 3, desc: '날짜·상태 필터 예약 목록, 예약 등록·상세, 확인/취소/방문완료' },
+  { id: 'wait', label: '대기자', icon: 'wait', ui: 'UI-04', step: 5, desc: '슬롯별 대기 순번, 제안·수락·거절·만료, 남은 시간 표시' },
+  { id: 'noti', label: '알림', icon: 'bell', ui: 'UI-05', step: 6, desc: '24시간·2시간 전 발송 대상, 문구 미리보기, 발송 이력·재시도' },
+  { id: 'stats', label: '분석', icon: 'chart', ui: 'UI-06', step: 8, desc: '기간별 노쇼율, 방문완료·노쇼 건수, 손님별 이력' },
+  { id: 'settings', label: '설정', icon: 'gear', ui: 'UI-07', step: 9, desc: '매장명, 알림 시점, 제안 유효시간, 문구 템플릿' },
+] as const
+export type TabId = (typeof TABS)[number]['id']
+
+const fromHash = (): TabId => {
+  const h = location.hash.replace('#', '')
+  return (TABS.find(t => t.id === h)?.id ?? 'home') as TabId
+}
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>(fromHash)
+  useEffect(() => {
+    const on = () => setTab(fromHash())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const go = (id: TabId) => { location.hash = id; window.scrollTo(0, 0) }
+  const cur = TABS.find(t => t.id === tab)!
+
+  return (
+    <div className="app">
+      <nav className="tabbar" aria-label="주 메뉴">
+        <div className="brand"><img src="/icon.svg" alt="" />노쇼제로</div>
+        {TABS.map(t => (
+          <button key={t.id} className="tab" aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <Icon name={t.icon} /><span>{t.label}</span>
+          </button>
+        ))}
+      </nav>
+      <main className="main">
+        <div className="page" key={tab}>
+          <header className="topbar"><h1><span className="shop">예시 헤어샵</span>{cur.label}</h1></header>
+          {tab === 'home' ? <Home /> : <Placeholder tab={cur} />}
+        </div>
+      </main>
+    </div>
+  )
+}

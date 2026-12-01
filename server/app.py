@@ -1,0 +1,35 @@
+"""PRJ-0025 노쇼 방지 예약 알림 — 서버(API).
+기존 noshow/core.py 규칙을 그대로 사용한다. 실제 문자는 보내지 않는다(sender 주입 구조 유지)."""
+import os
+from datetime import datetime, timezone, timedelta
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from noshow import core  # 기존 로직 재사용 (단계 2부터 API에 연결)
+
+KST = timezone(timedelta(hours=9))
+VERSION = "0.1.0-step1"
+
+app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
+origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
+
+
+@app.get("/api/v1/health")
+def health():
+    """배포 확인용. 서버가 살아 있는지, 지금 시각(한국), 코어 규칙 로드 여부를 알려 준다."""
+    return {
+        "data": {
+            "status": "ok",
+            "version": VERSION,
+            "now": datetime.now(KST).isoformat(timespec="seconds"),
+            "core": {"slotFormat": core.FMT, "defaultRemindHours": [24, 2], "defaultOfferMinutes": 15},
+            "smsSending": "disabled (화면 출력만, 실제 발송 없음)",
+        }
+    }
+
+
+@app.get("/")
+def root():
+    return {"service": "노쇼제로 API", "health": "/api/v1/health", "docs": "/api/docs"}
