@@ -1,14 +1,33 @@
-import { useEffect, useState } from 'react'
-import { api, dayLabel, type Appt } from '../api'
+import { useCallback, useEffect, useState } from 'react'
+import { api, ApiErr, dayLabel, nowSlot, type Appt } from '../api'
 import { Icon } from '../icons'
-import { back, Badge, ErrorBox, nav, Skeleton, SubBar, toast } from '../ui'
+import { back, Badge, ErrorBox, nav, Sheet, Skeleton, SubBar, toast } from '../ui'
 
-/* UI-03 예약 상세 — 상태 변경 버튼은 4단계에서 연결 */
+/* UI-03 예약 상세 + 4단계 상태 처리
+   확인대기: 취소 · 확인 · 방문완료 / 예약확정: 취소 · 방문완료
+   시간이 지난 예약: 노쇼 · 방문완료 / 노쇼: 방문완료로 되돌리기 */
+const REASONS = ['손님 요청', '연락 안 됨', '매장 사정', '중복 예약']
+
 export default function AppointmentDetail({ id }: { id: number }) {
   const [a, setA] = useState<Appt | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const load = () => { setErr(null); api.get(id).then(r => setA(r.data)).catch(e => setErr((e as Error).message)) }
-  useEffect(load, [id])
+  const [sheet, setSheet] = useState<null | 'cancel' | 'noshow'>(null)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const load = useCallback(() => { setErr(null); api.get(id).then(r => setA(r.data)).catch(e => setErr((e as Error).message)) }, [id])
+  useEffect(load, [load])
+  const close = useCallback(() => setSheet(null), [])
+
+  async function run(fn: () => Promise<{ data: Appt }>, ok: string) {
+    setBusy(true)
+    try {
+      const r = await fn()
+      setA(prev => ({ ...r.data, reminders: prev?.reminders }))
+      setSheet(null); toast(ok)
+    } catch (e) {
+      toast((e as ApiErr).message); load()
+    } finally { setBusy(false) }
+  }
 
   const bar = <SubBar title="예약 상세" onBack={() => back('appts')}
     right={a && ['booked', 'confirmed'].includes(a.status) ? <button className="ibtn" onClick={() => nav(`appts/${id}/edit`)} aria-label="수정"><Icon name="edit" /></button> : undefined} />
@@ -17,15 +36,19 @@ export default function AppointmentDetail({ id }: { id: number }) {
 
   const l = dayLabel(a.slotAt.slice(0, 10))
   const tel = a.phone?.replace(/-/g, '')
+  const past = a.slotAt <= nowSlot()
+  const active = a.status === 'booked' || a.status === 'confirmed'
+
   return (
     <>
       {bar}
       <div className="card">
         <div className="dhead"><div><b>{a.customerName}</b>{a.phone && <a href={`tel:${tel}`} className="tel"><Icon name="phone" />{a.phone}</a>}</div><Badge s={a.status} /></div>
-        <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}</b></div>
+        <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}{past && active ? ' · 시간 지남' : ''}</b></div>
         <div className="row"><span>메모</span><b>{a.note || '없음'}</b></div>
+        {a.status === 'cancelled' && <div className="row"><span>취소 사유</span><b>{a.cancelReason || '사유 없음'}</b></div>}
         <div className="row"><span>등록</span><b>{a.createdAt.replace('T', ' ').slice(0, 16)}</b></div>
-        <div className="row"><span>수정</span><b>{a.updatedAt.replace('T', ' ').slice(0, 16)}</b></div>
+        <div className="row"><span>최근 변경</span><b>{a.updatedAt.replace('T', ' ').slice(0, 16)}</b></div>
       </div>
 
       <h2 className="sec">알림 기록</h2>
@@ -35,14 +58,49 @@ export default function AppointmentDetail({ id }: { id: number }) {
           : a.reminders!.map(r => <div key={r.hours} className="row"><span>{r.hours}시간 전 알림</span><b>{r.sentAt.replace('T', ' ').slice(0, 16)}</b></div>)}
       </div>
 
-      {['booked', 'confirmed'].includes(a.status) && (
+      {active && !past && (
         <div className="dock">
-          <button className="btn dan" onClick={() => toast('취소는 4단계에서 연결돼요')}>취소</button>
-          <button className="btn ghost" onClick={() => toast('예약 확인은 4단계에서 연결돼요')}>확인</button>
-          <button className="btn pri" onClick={() => toast('방문완료는 4단계에서 연결돼요')}>방문완료</button>
+          <button className="btn dan" disabled={busy} onClick={() => { setReason(''); setSheet('cancel') }}>취소</button>
+          {a.status === 'booked' && <button className="btn ghost" disabled={busy} onClick={() => run(() => api.confirm(id), '예약확정으로 바꿨어요')}>확인</button>}
+          <button className="btn pri" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 표시했어요')}>방문완료</button>
         </div>
       )}
-      <p className="note">상태 변경(확인·취소·방문완료)은 4단계에서 동작합니다</p>
+      {active && past && (
+        <div className="dock">
+          <button className="btn dan" disabled={busy} onClick={() => setSheet('noshow')}>노쇼</button>
+          <button className="btn pri" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 표시했어요')}>방문완료</button>
+        </div>
+      )}
+      {a.status === 'noshow' && (
+        <>
+          <div className="done-note"><Icon name="alert" />예약 시간이 지나도 방문완료 처리가 없어 노쇼가 되었어요.</div>
+          <div className="dock"><button className="btn ghost wide" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 되돌렸어요')}>실제로 왔어요 · 방문완료로 되돌리기</button></div>
+        </>
+      )}
+      {(a.status === 'done' || a.status === 'cancelled') && (
+        <div className="done-note"><Icon name="check" />{a.status === 'done' ? '방문완료된 예약이에요.' : '취소된 예약이에요. 같은 시간에 새 예약을 받을 수 있어요.'}</div>
+      )}
+
+      <Sheet open={sheet === 'cancel'} onClose={close} label="예약 취소 확인">
+        <h3>{a.customerName}님 예약을 취소할까요?</h3>
+        <p>{l.md}({l.wd}) {a.slotAt.slice(11)} 시간이 비게 됩니다. 대기자 자동 제안은 5단계에서 연결돼요.</p>
+        <div className="reasons" role="group" aria-label="취소 사유">
+          {REASONS.map(r => <button key={r} className={`fchip ${reason === r ? 'on' : ''}`} aria-pressed={reason === r} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}
+        </div>
+        <div className="btns">
+          <button className="btn danf" disabled={busy} onClick={() => run(() => api.cancel(id, reason), '예약을 취소했어요')}>{busy ? '처리 중…' : '예약 취소'}</button>
+          <button className="btn ghost" onClick={close}>닫기</button>
+        </div>
+      </Sheet>
+
+      <Sheet open={sheet === 'noshow'} onClose={close} label="노쇼 확인">
+        <h3>노쇼로 표시할까요?</h3>
+        <p>예약 시간이 지나도 오지 않은 손님만 표시하세요. 노쇼율 계산에 들어가며, 잘못 눌렀으면 방문완료로 되돌릴 수 있어요.</p>
+        <div className="btns">
+          <button className="btn danf" disabled={busy} onClick={() => run(() => api.noshow(id), '노쇼로 표시했어요')}>{busy ? '처리 중…' : '노쇼로 표시'}</button>
+          <button className="btn ghost" onClick={close}>닫기</button>
+        </div>
+      </Sheet>
     </>
   )
 }

@@ -71,7 +71,7 @@ export default function AppointmentForm({ id, presetDate }: { id?: number; prese
   if (edit && loadErr) return <><SubBar title="예약 수정" onBack={() => back('appts')} /><ErrorBox msg={loadErr} /></>
   if (edit && !orig) return <><SubBar title="예약 수정" onBack={() => back('appts')} /><Skeleton n={4} /></>
   if (orig && !['booked', 'confirmed'].includes(orig.status))
-    return <><SubBar title="예약 수정" onBack={() => back('appts')} /><div className="card empty"><h2>고칠 수 없는 예약이에요</h2><p>확인대기·예약확정 상태만 고칠 수 있어요</p></div></>
+    return <><SubBar title="예약 수정" onBack={() => back('appts')} /><div className="card empty"><h2>고칠 수 없는 예약이에요</h2><p>확인대기·예약확정 상태만 고칠 수 있어요</p><button className="btn sec2" style={{ marginTop: 12 }} onClick={() => nav(`appts/${id}`)}>상세로 돌아가기</button></div></>
 
   return (
     <form className="form" onSubmit={e => { e.preventDefault(); save() }} noValidate>

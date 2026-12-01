@@ -15,7 +15,8 @@ def client(monkeypatch):
     db._good_dsn = None
     with psycopg.connect(URL, autocommit=True) as c:
         c.execute("drop table if exists sent, waitlist, settings, appts cascade")
-        c.execute(pathlib.Path("server/sql/001_init.sql").read_text(encoding="utf-8"))
+        for f in sorted(pathlib.Path("server/sql").glob("*.sql")):
+            c.execute(f.read_text(encoding="utf-8"))
     from server.app import app
     return TestClient(app)
 

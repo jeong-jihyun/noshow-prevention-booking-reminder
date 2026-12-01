@@ -1,0 +1,19 @@
+# PRJ-0025 노쇼제로 — 10분마다 서버 자동 처리 호출 (노쇼 판정, 이후 알림 발송·제안 만료)
+# Render 무료 서버는 잠들기 때문에 바깥에서 깨워 준다. GitHub Actions 무료 사용량 안에서 동작.
+name: noshow-tick
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 서버 자동 처리 호출 (잠들어 있으면 깨어날 때까지 재시도)
+        run: |
+          for i in 1 2 3 4; do
+            if curl -fsS -m 90 -X POST https://noshow-zero-api.onrender.com/api/v1/jobs/tick; then echo; exit 0; fi
+            echo "재시도 $i"; sleep 20
+          done
+          exit 1

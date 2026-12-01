@@ -6,6 +6,7 @@ import Appointments from './screens/Appointments'
 import AppointmentForm from './screens/AppointmentForm'
 import AppointmentDetail from './screens/AppointmentDetail'
 import { Toaster } from './ui'
+import { api } from './api'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
 export const TABS = [
@@ -30,6 +31,8 @@ const parse = (): Route => {
 export default function App() {
   const [route, setRoute] = useState<Route>(parse)
   const tab = route.tab
+  // 화면을 열 때 자동 처리 한 번 (노쇼 판정 등). 실패해도 화면에는 영향 없음
+  useEffect(() => { api.tick().catch(() => {}) }, [])
   useEffect(() => {
     const on = () => { setRoute(parse()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', on)

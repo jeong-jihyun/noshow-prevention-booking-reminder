@@ -42,3 +42,21 @@ export function ErrorBox({ msg, onRetry }: { msg: string; onRetry?: () => void }
     </div>
   )
 }
+
+/* 바텀시트: 되돌리기 어려운 동작(취소·노쇼)만 한 번 더 확인 (docs 디자인 시스템 6장) */
+export function Sheet({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label: string }) {
+  useEffect(() => {
+    if (!open) return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [open, onClose])
+  return (
+    <>
+      <div className={`dim ${open ? 'on' : ''}`} onClick={onClose} aria-hidden="true" />
+      <div className={`sheet ${open ? 'on' : ''}`} role="dialog" aria-modal="true" aria-label={label} aria-hidden={!open}>
+        <div className="handle" />{open && children}
+      </div>
+    </>
+  )
+}

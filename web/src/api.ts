@@ -4,7 +4,7 @@ export const API = (import.meta.env.VITE_API_BASE as string | undefined)?.replac
 export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' | 'noshow'
 export type Appt = {
   id: number; customerName: string; phone?: string; phoneMasked: string; slotAt: string
-  status: Status; note: string; createdAt: string; updatedAt: string
+  status: Status; note: string; cancelReason?: string; createdAt: string; updatedAt: string
   reminders?: { hours: number; sentAt: string }[]
 }
 export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number } }
@@ -38,6 +38,11 @@ export const api = {
   get: (id: number) => req<Appt>(`/api/v1/appointments/${id}`),
   create: (b: { customerName: string; phone: string; slotAt: string; note: string }) =>
     req<Appt>('/api/v1/appointments', { method: 'POST', body: JSON.stringify(b) }),
+  confirm: (id: number) => req<Appt>(`/api/v1/appointments/${id}/confirm`, { method: 'POST' }),
+  cancel: (id: number, reason: string) => req<Appt>(`/api/v1/appointments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  complete: (id: number) => req<Appt>(`/api/v1/appointments/${id}/complete`, { method: 'POST' }),
+  noshow: (id: number) => req<Appt>(`/api/v1/appointments/${id}/noshow`, { method: 'POST' }),
+  tick: () => req<{ now: string; noshowMarked: number }>('/api/v1/jobs/tick', { method: 'POST' }),
   update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; note: string }>) =>
     req<Appt>(`/api/v1/appointments/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
 }
@@ -70,3 +75,6 @@ export function hyphen(v: string) {
   return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`
 }
 export const PHONE_RE = /^01[016789]-?\d{3,4}-?\d{4}$/
+
+/** 한국 시간 기준 지금 'YYYY-MM-DD HH:MM' */
+export function nowSlot() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') }

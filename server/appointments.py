@@ -45,7 +45,7 @@ def norm_phone(p: str) -> str:
 
 def out(r: dict, full_phone: bool = False) -> dict:
     o = {"id": r["id"], "customerName": r["name"], "phoneMasked": mask(r["phone"]), "slotAt": r["slot"],
-         "status": r["status"], "note": r["memo"],
+         "status": r["status"], "note": r["memo"], "cancelReason": r.get("cancel_reason", ""),
          "createdAt": r["created_at"].isoformat(timespec="seconds"), "updatedAt": r["updated_at"].isoformat(timespec="seconds")}
     if full_phone:
         o["phone"] = r["phone"]
