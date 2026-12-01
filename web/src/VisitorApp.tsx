@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { ApiErr, dayLabel, hyphen, PHONE_RE, STATUS, vapi, vtoken, type VAppt, type VMe } from './api'
+import { ApiErr, dayLabel, hyphen, PHONE_RE, STATUS, vapi, vtoken, type VAppt, type VMe, type VOffer } from './api'
 import { Icon } from './icons'
-import { Sheet, toast, Toaster } from './ui'
+import { fmt, Sheet, toast, Toaster, useRemain } from './ui'
 import Board from './screens/Board'
 import Ticket from './screens/Ticket'
 
@@ -52,7 +52,7 @@ export default function VisitorApp() {
         </header>
         {err && <div className="card errbox"><b>불러오지 못했어요</b><p>{err}</p><button className="btn sec2" onClick={load}>다시 시도</button></div>}
         {!me && !err && <div className="card skel" />}
-        {me && r.kind === 'home' && <MyList me={me} />}
+        {me && r.kind === 'home' && <MyList me={me} reload={load} />}
         {me && r.kind === 'appt' && <MyAppt a={[...me.upcoming, ...me.past].find(x => x.id === r.id)} reload={load} />}
         {me && r.kind === 'boards' && <Boards me={me} />}
         <Toaster />
@@ -110,13 +110,18 @@ function ApptCard({ a }: { a: VAppt }) {
   )
 }
 
-function MyList({ me }: { me: VMe }) {
+function MyList({ me, reload }: { me: VMe; reload: () => void }) {
   const need = me.upcoming.filter(a => a.canConfirm)
+  useEffect(() => { if (!me.offers.length) return; const t = setInterval(reload, 15000); return () => clearInterval(t) }, [me.offers.length, reload])
   return (
     <>
+      {me.offers.map(o => <OfferCard key={o.id} o={o} reload={reload} />)}
       {need.length > 0 && <div className="infobox"><Icon name="bell" /><p>확인이 필요한 예약이 <b>{need.length}건</b> 있어요. 눌러서 오시는지 알려 주세요.</p></div>}
       <h2 className="sec">다가오는 예약</h2>
       {me.upcoming.length === 0 ? <div className="card empty"><div className="ico"><Icon name="cal" /></div><h2>다가오는 예약이 없어요</h2></div> : me.upcoming.map(a => <ApptCard key={a.id} a={a} />)}
+      {me.waits.length > 0 && <><h2 className="sec">빈자리 기다리는 중</h2>
+        <div className="card list">{me.waits.map(w => { const l = dayLabel(w.date); return <div key={w.id} className="hrow"><div><b>{w.shop.name}</b><p>{l.md}({l.wd}) {w.timeFrom}~{w.timeTo}{w.staff ? ` · ${w.staff}` : ''}</p></div><span className="badge s-booked">대기</span></div> })}</div>
+        <p className="caption">자리가 나면 여기에 제안이 떠요. 정해진 시간 안에 답해 주세요.</p></>}
       {me.past.length > 0 && <><h2 className="sec">지난·취소 예약</h2>{me.past.slice(0, 10).map(a => <ApptCard key={a.id} a={a} />)}</>}
     </>
   )
@@ -173,5 +178,31 @@ function Boards({ me }: { me: VMe }) {
       {me.shops.length > 1 && <div className="pick" style={{ marginBottom: 12 }}>{me.shops.map(s => <button key={s.id} className={`fchip ${shop === s.id ? 'on' : ''}`} onClick={() => setShop(s.id)}>{s.name}</button>)}</div>}
       <Board key={shop} shopId={shop} />
     </>
+  )
+}
+
+/** 빈자리 제안: 남은 시간 안에 수락(1)·거절(2) */
+function OfferCard({ o, reload }: { o: VOffer; reload: () => void }) {
+  const remain = useRemain(o.expiresAt)
+  const [busy, setBusy] = useState(false)
+  const l = dayLabel(o.slotAt.slice(0, 10))
+  async function act(yes: boolean) {
+    setBusy(true)
+    try {
+      if (yes) { const r = await vapi.acceptOffer(o.id); toast('예약이 확정됐어요!'); reload(); if (r.data.appointmentId) go(`a/${r.data.appointmentId}`) }
+      else { await vapi.declineOffer(o.id); toast('다음 분께 넘겼어요'); reload() }
+    } catch (e) { toast((e as Error).message); reload() } finally { setBusy(false) }
+  }
+  return (
+    <section className="card offercard" aria-live="polite">
+      <div className="ohead"><span className="badge s-offered">빈자리 제안</span><b>{remain !== null ? `남은 ${fmt(remain)}` : ''}</b></div>
+      <h2>{o.shop.name}</h2>
+      <p className="when">{l.md}({l.wd}) {o.slotAt.slice(11)}{o.staff ? ` · ${o.staff} ${o.staffLabel}` : ''}</p>
+      <p className="muted">기다리시던 시간에 자리가 났어요. 시간이 지나면 다음 분께 넘어가요.</p>
+      <div className="row2">
+        <button className="btn dan" disabled={busy || remain === 0} onClick={() => act(false)}>거절 (2)</button>
+        <button className="btn pri" disabled={busy || remain === 0} onClick={() => act(true)}><Icon name="check" />예약할게요 (1)</button>
+      </div>
+    </section>
   )
 }

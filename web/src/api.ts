@@ -11,7 +11,7 @@ export type Appt = {
   reminders?: { hours: number; sentAt: string }[]
 }
 export type WStatus = 'waiting' | 'offered' | 'accepted' | 'declined' | 'expired'
-export type WEntry = { id: number; shopId: number; customerName: string; phoneMasked: string; date: string; timeFrom: string; timeTo: string; service: string; staff: string; slotAt: string; status: WStatus; offeredSlot: string | null; offeredStaff: string | null; offerExpiresAt: string | null; order?: number; message?: string; createdAt: string }
+export type WEntry = { id: number; shopId: number; customerName: string; phoneMasked: string; date: string; timeFrom: string; timeTo: string; service: string; staff: string; slotAt: string; status: WStatus; offeredSlot: string | null; offeredStaff: string | null; offerExpiresAt: string | null; order?: number; message?: string; accessCode?: string; createdAt: string }
 export type WGroup = { date: string; entries: WEntry[] }
 export type Offer = WEntry & { offerValidMinutes: number; staffLabel: string; serviceLabel: string; next: WEntry[] }
 export type Summary = { today: string; waitingToday: number; waitingAll: number; offering: number; filledToday: number; openSlots: number }
@@ -21,6 +21,7 @@ export type PublicBoard = { shop: { id: number; name: string; industry: string }
 export type Ticket = { shop: { name: string; industry: string }; customerName: string; slotAt: string; service: string; staff: string; serviceLabel: string; staffLabel: string; status: Status; checkedInAt: string | null; windowFrom: string; windowTo: string; token: string }
 export type DueItem = { appointmentId: number; customerName: string; phoneMasked: string; slotAt: string; status: Status; hours: number; text: string; retry: boolean }
 export type SendLog = { id: number; appointmentId: number | null; kind: 'reminder' | 'offer'; hours: number | null; customerName: string; phoneMasked: string; text: string; result: 'sent' | 'failed'; error: string; createdAt: string }
+export type ReplyItem = { id: number; phoneMasked: string; text: string; result: string | null; message: string; appointmentId: number | null; channel: 'staff' | 'webhook'; createdAt: string }
 export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; sendFailTest?: boolean; remindHoursBefore?: number[]; counts?: Record<string, number>; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
 
 export class ApiErr extends Error {
@@ -73,6 +74,8 @@ export const api = {
   dispatch: (shopId: number) => req<{ sent: number; failed: number }>(`/api/v1/notifications/dispatch?shopId=${shopId}`, { method: 'POST' }),
   preview: (shopId: number, template?: string) => req<{ text: string }>('/api/v1/notifications/preview', { method: 'POST', body: JSON.stringify({ shopId, template }) }),
   patchShop: (id: number, b: { sendFailTest?: boolean }) => req<Shop>(`/api/v1/shops/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  reply: (shopId: number, phone: string, text: string) => req<ReplyItem & { offer: WEntry | null }>('/api/v1/replies', { method: 'POST', body: JSON.stringify({ shopId, phone, text }) }),
+  replyHistory: (shopId: number, phone?: string) => req<ReplyItem[]>(`/api/v1/replies?${new URLSearchParams({ shopId: String(shopId), ...(phone ? { phone } : {}) })}`),
   pubBoard: (shopId: number) => req<PublicBoard>(`/api/v1/public/shops/${shopId}/status`),
   tick: () => req<{ now: string; noshowMarked: number }>('/api/v1/jobs/tick', { method: 'POST' }),
   update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; service: string; staff: string; note: string }>) =>
@@ -117,7 +120,9 @@ export function nowSlot() { return new Date(Date.now() + 9 * 3600e3).toISOString
 
 /* ===== 방문자 앱 ===== */
 export type VAppt = { id: number; shop: { id: number; name: string; industry: string; serviceLabel: string; staffLabel: string }; customerName: string; slotAt: string; service: string; staff: string; status: Status; checkinToken: string | null; checkedInAt: string | null; windowFrom: string; windowTo: string; canConfirm: boolean; canCancel: boolean }
-export type VMe = { name: string; upcoming: VAppt[]; past: VAppt[]; shops: { id: number; name: string; industry: string }[] }
+export type VOffer = { id: number; shop: { id: number; name: string }; slotAt: string; staff: string; staffLabel: string; service: string; expiresAt: string }
+export type VWait = { id: number; shop: { id: number; name: string }; date: string; timeFrom: string; timeTo: string; staff: string }
+export type VMe = { name: string; upcoming: VAppt[]; past: VAppt[]; shops: { id: number; name: string; industry: string }[]; offers: VOffer[]; waits: VWait[] }
 const VKEY = 'noshow.visitorToken'
 export const vtoken = {
   get: () => { try { return localStorage.getItem(VKEY) || '' } catch { return '' } },
@@ -130,4 +135,6 @@ export const vapi = {
   confirm: (id: number) => req<VAppt>(`/api/v1/visitor/me/appointments/${id}/confirm`, { method: 'POST', ...vh() }),
   cancel: (id: number) => req<VAppt>(`/api/v1/visitor/me/appointments/${id}/cancel`, { method: 'POST', ...vh() }),
   logout: () => req<{ ok: boolean }>('/api/v1/visitor/logout', { method: 'POST', ...vh() }),
+  acceptOffer: (id: number) => req<{ accepted: boolean; appointmentId: number | null }>(`/api/v1/visitor/me/offers/${id}/accept`, { method: 'POST', ...vh() }),
+  declineOffer: (id: number) => req<{ declined: boolean }>(`/api/v1/visitor/me/offers/${id}/decline`, { method: 'POST', ...vh() }),
 }

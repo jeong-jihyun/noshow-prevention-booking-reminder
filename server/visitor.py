@@ -15,7 +15,8 @@ from .appointments import norm_phone
 from .checkin import window_of
 from .clock import now_slot
 from .errors import ApiError
-from .waitlist import offer_next
+from .waitlist import _release, expire_due, offer_next
+from .clock import now_kst
 
 router = APIRouter(prefix="/api/v1/visitor", tags=["방문자 앱"])
 MAX_FAIL, LOCK_MIN, SESSION_DAYS = 5, 10, 30
@@ -48,7 +49,7 @@ def login(body: LoginIn):
         if fails >= MAX_FAIL:
             raise ApiError(429, "RATE_LIMITED", f"여러 번 틀려서 {LOCK_MIN}분 동안 막혔어요. 잠시 후 다시 시도해 주세요")
         a = c.execute("select name from appts where regexp_replace(phone,'\\D','','g')=%s and access_code=%s and status<>'offered' "
-                      "order by created_at desc limit 1", (p, code)).fetchone()
+                      "union all select name from waitlist where replace(phone,'-','')=%s and access_code=%s limit 1", (p, code, p, code)).fetchone()
         c.execute("insert into visitor_attempts(phone, ok) values(%s,%s)", (p, bool(a)))
     if not a:
         # 위 트랜잭션은 이미 저장됨(실패 기록이 오류와 함께 되돌려지지 않게 밖에서 오류를 낸다)
@@ -83,21 +84,74 @@ def v_out(r: dict) -> dict:
 
 
 Q = ("select a.*, s.name shop_name, s.industry, s.service_label, s.staff_label from appts a join shops s on s.id=a.shop_id "
-     "where regexp_replace(a.phone,'\\D','','g')=%s and a.status<>'offered'")
+     "where regexp_replace(a.phone,'\\D','','g')=%s and a.status<>'offered' "
+     "and not (a.memo='대기자 제안' and a.status='cancelled')")   # 거절·만료된 빈자리 제안은 손님 예약이 아니다
+
+
+def o_out(w: dict) -> dict:
+    return {"id": w["id"], "shop": {"id": w["shop_id"], "name": w["shop_name"]}, "slotAt": w["offered_slot"], "staff": w["offered_staff"] or "",
+            "staffLabel": w["staff_label"], "service": w["service"], "expiresAt": w["offer_expires"]}
 
 
 @router.get("/me")
 def my_appointments(x_visitor_token: str | None = Header(default=None)):
     with db.tx() as c:
         p = me(c, x_visitor_token)
+        expire_due(c)
         rows = c.execute(Q + " order by a.slot desc limit 50", (p,)).fetchall()
+        offers = c.execute("select w.*, s.name shop_name, s.staff_label from waitlist w join shops s on s.id=w.shop_id "
+                           "where replace(w.phone,'-','')=%s and w.status='offered' order by w.offer_expires", (p,)).fetchall()
+        waits = c.execute("select w.*, s.name shop_name from waitlist w join shops s on s.id=w.shop_id where replace(w.phone,'-','')=%s "
+                          "and w.status='waiting' and w.wait_date || ' ' || w.time_to > %s order by w.wait_date", (p, now_slot())).fetchall()
     now = now_slot()
     up = sorted([v_out(r) for r in rows if r["slot"] > now and r["status"] in ("booked", "confirmed")], key=lambda x: x["slotAt"])
     past = [v_out(r) for r in rows if not (r["slot"] > now and r["status"] in ("booked", "confirmed"))]
     shops = {}
     for r in rows:
         shops[r["shop_id"]] = {"id": r["shop_id"], "name": r["shop_name"], "industry": r["industry"]}
-    return {"data": {"name": mask_name(rows[0]["name"]) if rows else "", "upcoming": up, "past": past, "shops": list(shops.values())}, "meta": {}}
+    for w in offers + waits:
+        shops.setdefault(w["shop_id"], {"id": w["shop_id"], "name": w["shop_name"], "industry": ""})
+    nm = rows[0]["name"] if rows else (offers[0]["name"] if offers else (waits[0]["name"] if waits else ""))
+    return {"data": {"name": mask_name(nm) if nm else "", "upcoming": up, "past": past, "shops": list(shops.values()),
+                     "offers": [o_out(w) for w in offers],
+                     "waits": [{"id": w["id"], "shop": {"id": w["shop_id"], "name": w["shop_name"]}, "date": w["wait_date"],
+                                "timeFrom": w["time_from"], "timeTo": w["time_to"], "staff": w["staff"]} for w in waits]}, "meta": {}}
+
+
+def _my_offer(c, p: str, wid: int) -> dict:
+    w = c.execute("select * from waitlist where id=%s and replace(phone,'-','')=%s for update", (wid, p)).fetchone()
+    if not w:
+        raise ApiError(404, "RESOURCE_NOT_FOUND", "제안을 찾을 수 없어요")
+    if w["status"] != "offered":
+        raise ApiError(409, "INVALID_STATUS_TRANSITION", "이미 끝난 제안이에요")
+    if w["offer_expires"] <= now_kst().strftime("%Y-%m-%d %H:%M:%S"):
+        raise ApiError(422, "OFFER_EXPIRED", "응답 시간이 지나 다음 분께 넘어갔어요")
+    return w
+
+
+@router.post("/me/offers/{wid}/accept")
+def accept_offer(wid: int, x_visitor_token: str | None = Header(default=None)):
+    """빈자리 제안 수락 (문자 '1'과 같다)"""
+    with db.tx() as c:
+        p = me(c, x_visitor_token)
+        expire_due(c)
+        w = _my_offer(c, p, wid)
+        a = c.execute("update appts set status='confirmed', status_changed_at=now(), updated_at=now() "
+                      "where shop_id=%s and phone=%s and slot=%s and staff=%s and status='offered' returning id",
+                      (w["shop_id"], w["phone"], w["offered_slot"], w["offered_staff"] or "")).fetchone()
+        c.execute("update waitlist set status='accepted' where id=%s", (wid,))
+    return {"data": {"accepted": True, "appointmentId": a["id"] if a else None}, "meta": {}}
+
+
+@router.post("/me/offers/{wid}/decline")
+def decline_offer(wid: int, x_visitor_token: str | None = Header(default=None)):
+    """빈자리 제안 거절 (문자 '2'와 같다) → 다음 대기자에게"""
+    with db.tx() as c:
+        p = me(c, x_visitor_token)
+        expire_due(c)
+        w = _my_offer(c, p, wid)
+        _release(c, w, "declined", "대기자 거절(방문자 앱)")
+    return {"data": {"declined": True}, "meta": {}}
 
 
 def _mine(c, p: str, appt_id: int) -> dict:

@@ -49,6 +49,10 @@ export default function Notifications() {
       {failTest && <div className="done-note warn" style={{ marginBottom: 10 }}><Icon name="alert" />발송 실패 시험이 켜져 있어요. 모든 발송이 실패로 기록돼요 · <button className="linkbtn" onClick={() => nav('settings')}>설정에서 끄기</button></div>}
       <div className="infobox"><Icon name="bell" /><p>예약 <b>{shop?.remindHoursBefore.join('시간·')}시간 전</b>에 알림이 나가요. 이미 확인한 손님은 마지막 알림만 받아요. 10분마다 자동으로 보내고, 급하면 아래 <b>지금 발송</b>을 누르세요.</p></div>
 
+      <button className="card linkcard tap" onClick={() => nav('noti/reply')}>
+        <span className="si"><Icon name="msg" /></span>
+        <span><b>손님 답장 넣기</b><small>전화·문자로 들은 1·2 답을 넣으면 확인·취소·제안 수락이 처리돼요</small></span><Icon name="chev" />
+      </button>
       <div className="seg" role="tablist">
         {([['due', `발송 예정 ${due?.length ?? ''}`], ['log', `이력 ${counts.sent ?? 0}`], ['fail', `실패 ${counts.failed ?? 0}`]] as [Seg, string][]).map(([k, t]) =>
           <button key={k} role="tab" aria-selected={seg === k} className={seg === k ? 'on' : ''} onClick={() => setSeg(k)}>{t}</button>)}

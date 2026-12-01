@@ -316,3 +316,16 @@ b.code{font-size:18px;letter-spacing:4px;color:var(--primary)}
 .switch{width:52px;height:32px;border-radius:16px;background:var(--border);position:relative;transition:.2s;flex-shrink:0}
 .switch:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .switch.on{background:var(--danger)}.switch.on:after{left:23px}
+
+/* ===== 7단계: 답장 ===== */
+.chat{background:#E8EEF2;border-radius:var(--r-lg);padding:14px;min-height:220px;max-height:46vh;overflow-y:auto;margin-bottom:10px}
+.chat .who{font-size:11px;color:var(--muted);margin:8px 0 2px;text-align:right}
+.bub{display:block;max-width:82%;padding:9px 13px;border-radius:16px;font-size:14px;margin-bottom:6px;line-height:1.45;width:fit-content}
+.bub.me{background:#FEE500;margin-left:auto;border-top-right-radius:4px}
+.bub.sys{background:#fff;color:var(--primary-strong);border-top-left-radius:4px;font-size:13px;font-weight:600;text-align:left}
+.bub.sys.bad{color:var(--muted)}
+.sendrow{display:flex;gap:8px}.sendrow .btn{width:52px;height:50px;padding:0}
+.offercard{border:2px solid var(--warning);background:linear-gradient(180deg,#fff,var(--warning-soft))}
+.offercard .ohead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.offercard .ohead b{color:var(--danger);font-size:14px}
+.offercard h2{font-size:19px}.offercard .when{font-size:16px;font-weight:700;margin:2px 0 4px}.offercard .muted{font-size:13px;margin-bottom:12px}

@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/v1/customers", tags=["손님 명부"])
 
 SUMMARY_SQL = """
 with p as (
-  select regexp_replace(phone,'\\D','','g') k, name, created_at, 'a' src, status, slot, checked_in_at is not null qr from appts where shop_id=%(s)s
+  select regexp_replace(phone,'\\D','','g') k, name, created_at, 'a' src, status, slot, checked_in_at is not null qr from appts where shop_id=%(s)s and not (memo='대기자 제안' and status='cancelled')
   union all
   select regexp_replace(phone,'\\D','','g'), name, created_at, 'w', status, coalesce(offered_slot, wait_date||' '||time_from), false from waitlist where shop_id=%(s)s
 )
@@ -65,7 +65,8 @@ def customer(key: str, shopId: int = 1):
         s = c.execute(f"select * from ({SUMMARY_SQL}) t where k=%(k)s", {"s": shopId, "k": k}).fetchone()
         if not s:
             raise ApiError(404, "RESOURCE_NOT_FOUND", "손님을 찾을 수 없습니다")
-        ap = c.execute("select * from appts where shop_id=%s and regexp_replace(phone,'\\D','','g')=%s order by slot desc", (shopId, k)).fetchall()
+        ap = c.execute("select * from appts where shop_id=%s and regexp_replace(phone,'\\D','','g')=%s and not (memo='대기자 제안' and status='cancelled') "
+                       "order by slot desc", (shopId, k)).fetchall()
         wl = c.execute("select * from waitlist where shop_id=%s and regexp_replace(phone,'\\D','','g')=%s order by wait_date desc, id desc", (shopId, k)).fetchall()
     o = _row(s)
     o["phone"] = _phone(k)

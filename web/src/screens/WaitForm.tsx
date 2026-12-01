@@ -32,7 +32,7 @@ export default function WaitForm({ preset }: { preset: URLSearchParams }) {
     setBusy(true)
     try {
       const r = await api.waitJoin({ shopId: shop.id, customerName: f.customerName.trim(), phone: f.phone, date: f.date, timeFrom: f.timeFrom, timeTo: f.timeTo, staff: f.staff, service: f.service, consent })
-      toast(`${r.data.date.slice(5).replace('-', '/')} 대기 ${r.data.order}번으로 등록했어요`)
+      toast(`${r.data.date.slice(5).replace('-', '/')} 대기 ${r.data.order}번 · 손님에게 방문자 앱 코드 ${r.data.accessCode}를 알려 주세요`)
       nav('wait')
     } catch (er) { const x = er as ApiErr; setServer(x.fieldErrors); toast(x.message) } finally { setBusy(false) }
   }

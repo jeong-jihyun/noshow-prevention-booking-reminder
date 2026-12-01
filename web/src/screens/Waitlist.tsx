@@ -64,7 +64,7 @@ export default function Waitlist() {
 function WRow({ e, staffLabel, onPick, onLeave }: { e: WEntry; staffLabel: string; onPick: () => void; onLeave: () => void }) {
   const remain = useRemain(e.status === 'offered' ? e.offerExpiresAt : null)
   const range = e.timeFrom === e.timeTo ? e.timeFrom : `${e.timeFrom}~${e.timeTo}`
-  const who = e.status === 'offered' ? `${e.offeredSlot?.slice(11)} ${e.offeredStaff || ''} 자리` : `${range} · ${e.staff || `${staffLabel} 아무나`}`
+  const who = (e.status === 'offered' ? `${e.offeredSlot?.slice(11)} ${e.offeredStaff || ''} 자리` : `${range} · ${e.staff || `${staffLabel} 아무나`}`) + (e.accessCode && (e.status === 'waiting' || e.status === 'offered') ? ` · 코드 ${e.accessCode}` : '')
   const inner = (
     <>
       <span className={`no ${e.order ? '' : 'off'}`}>{e.order ?? '·'}</span>

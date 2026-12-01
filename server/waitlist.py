@@ -57,6 +57,7 @@ def w_out(r: dict, order: int | None = None, sh: dict | None = None) -> dict:
          "slotAt": r["offered_slot"] or f"{r['wait_date']} {r['time_from']}"}
     if order is not None:
         o["order"] = order
+    o["accessCode"] = r.get("access_code")  # 방문자 앱 코드 (매장 화면에서 손님에게 알려 줌)
     if r["status"] == "offered" and sh:
         o["message"] = offer_text(sh["name"], r["name"], r["offered_slot"], sh["offer_valid_minutes"], r["offered_staff"] or "", sh["staff_label"])
     return o
