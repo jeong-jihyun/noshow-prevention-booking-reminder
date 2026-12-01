@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Icon } from './icons'
 import { STATUS, type Status } from './api'
 
@@ -60,3 +60,18 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
     </>
   )
 }
+
+/** 만료 시각(한국 시간 'YYYY-MM-DD HH:MM:SS')까지 남은 초. 1초마다 갱신 */
+export function useRemain(expires: string | null) {
+  const calc = useCallback(() => {
+    if (!expires) return null
+    const t = Date.parse(expires.replace(' ', 'T') + '+09:00')
+    return Math.max(0, Math.round((t - Date.now()) / 1000))
+  }, [expires])
+  const [r, setR] = useState(calc)
+  useEffect(() => { setR(calc()); if (!expires) return; const t = setInterval(() => setR(calc()), 1000); return () => clearInterval(t) }, [calc, expires])
+  return r
+}
+
+/** 남은 시간 표시: '14분 05초' (시계 시각 14:05 와 헷갈리지 않게) */
+export const fmt = (s: number) => `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`

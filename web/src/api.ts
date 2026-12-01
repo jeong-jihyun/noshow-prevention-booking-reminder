@@ -7,7 +7,11 @@ export type Appt = {
   status: Status; note: string; cancelReason?: string; createdAt: string; updatedAt: string
   reminders?: { hours: number; sentAt: string }[]
 }
-export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number } }
+export type WStatus = 'waiting' | 'offered' | 'accepted' | 'declined' | 'expired'
+export type WEntry = { id: number; customerName: string; phoneMasked: string; slotAt: string; status: WStatus; offerExpiresAt: string | null; order?: number; message?: string; createdAt: string }
+export type WGroup = { slotAt: string; slotFree: boolean; entries: WEntry[] }
+export type Offer = WEntry & { offerValidMinutes: number; next: WEntry[] }
+export type Page<T> = { data: T; meta: { page?: number; pageSize?: number; total?: number; offer?: WEntry | null; slotFree?: boolean; appointmentId?: number | null; now?: string } }
 
 export class ApiErr extends Error {
   constructor(public status: number, public code: string, message: string, public fieldErrors: Record<string, string> = {}) { super(message) }
@@ -42,12 +46,23 @@ export const api = {
   cancel: (id: number, reason: string) => req<Appt>(`/api/v1/appointments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   complete: (id: number) => req<Appt>(`/api/v1/appointments/${id}/complete`, { method: 'POST' }),
   noshow: (id: number) => req<Appt>(`/api/v1/appointments/${id}/noshow`, { method: 'POST' }),
+  waitList: () => req<WGroup[]>('/api/v1/waitlist'),
+  waitJoin: (b: { customerName: string; phone: string; slotAt: string }) => req<WEntry>('/api/v1/waitlist', { method: 'POST', body: JSON.stringify(b) }),
+  waitLeave: (id: number) => req<WEntry>(`/api/v1/waitlist/${id}/cancel`, { method: 'POST' }),
+  offerNow: (slotAt: string) => req<WEntry>('/api/v1/waitlist/offers', { method: 'POST', body: JSON.stringify({ slotAt }) }),
+  offer: (id: number) => req<Offer>(`/api/v1/waitlist/offers/${id}`),
+  accept: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/accept`, { method: 'POST' }),
+  decline: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/decline`, { method: 'POST' }),
   tick: () => req<{ now: string; noshowMarked: number }>('/api/v1/jobs/tick', { method: 'POST' }),
   update: (id: number, b: Partial<{ customerName: string; phone: string; slotAt: string; note: string }>) =>
     req<Appt>(`/api/v1/appointments/${id}`, { method: 'PATCH', body: JSON.stringify(b) }),
 }
 
 /* 화면 공통 도우미 */
+export const WSTATUS: Record<WStatus, { label: string; cls: string }> = {
+  waiting: { label: '대기', cls: 's-booked' }, offered: { label: '제안중', cls: 's-offered' }, accepted: { label: '수락', cls: 's-confirmed' },
+  declined: { label: '거절', cls: 's-cancelled' }, expired: { label: '만료', cls: 's-cancelled' },
+}
 export const STATUS: Record<Status, { label: string; cls: string }> = {
   booked: { label: '확인대기', cls: 's-booked' },
   confirmed: { label: '예약확정', cls: 's-confirmed' },

@@ -122,7 +122,7 @@ export default function AppointmentForm({ id, presetDate }: { id?: number; prese
 
       <div className="dock">
         {clash
-          ? <button type="button" className="btn ghost wide" onClick={() => toast('대기자 등록은 5단계에서 연결돼요')}>이 시간 대기자로 등록</button>
+          ? <button type="button" className="btn ghost wide" onClick={() => nav(`wait/new?${new URLSearchParams({ name: f.customerName, phone: f.phone, date: f.date, time: f.time })}`)}>이 시간 대기자로 등록</button>
           : <button type="submit" className="btn pri wide" disabled={busy}>{busy ? '저장 중…' : edit ? '수정 저장' : '예약 저장'}</button>}
       </div>
     </form>

@@ -6,6 +6,9 @@ import Appointments from './screens/Appointments'
 import AppointmentForm from './screens/AppointmentForm'
 import AppointmentDetail from './screens/AppointmentDetail'
 import { Toaster } from './ui'
+import Waitlist from './screens/Waitlist'
+import WaitForm from './screens/WaitForm'
+import Offer from './screens/Offer'
 import { api } from './api'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
@@ -69,6 +72,12 @@ function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
     if (a === 'new') return <AppointmentForm presetDate={r.query.get('date') || undefined} />
     if (a && /^\d+$/.test(a)) return b === 'edit' ? <AppointmentForm id={Number(a)} /> : <AppointmentDetail id={Number(a)} />
     return <Appointments />
+  }
+  if (r.tab === 'wait') {
+    const [a, b] = r.sub
+    if (a === 'new') return <WaitForm preset={r.query} />
+    if (a === 'offer' && b && /^\d+$/.test(b)) return <Offer id={Number(b)} />
+    return <Waitlist />
   }
   return <Placeholder tab={cur} />
 }

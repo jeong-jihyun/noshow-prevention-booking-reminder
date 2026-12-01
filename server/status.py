@@ -14,6 +14,7 @@ from . import db
 from .appointments import _get, out
 from .clock import now_slot
 from .errors import ApiError
+from .waitlist import expire_due, offer_next
 
 router = APIRouter(prefix="/api/v1", tags=["상태 처리"])
 
@@ -22,7 +23,7 @@ class CancelIn(BaseModel):
     reason: Optional[str] = ""
 
 
-def _move(appt_id: int, allowed: tuple, to: str, msg: str, extra_sql: str = "", extra_args: tuple = (), need_past: bool = False):
+def _move(appt_id: int, allowed: tuple, to: str, msg: str, extra_sql: str = "", extra_args: tuple = (), need_past: bool = False, after=None):
     with db.tx() as c:
         r = _get(c, appt_id)
         if r["status"] not in allowed:
@@ -31,7 +32,8 @@ def _move(appt_id: int, allowed: tuple, to: str, msg: str, extra_sql: str = "", 
             raise ApiError(409, "INVALID_STATUS_TRANSITION", "예약 시간이 지나야 노쇼로 표시할 수 있어요")
         r = c.execute(f"update appts set status=%s, status_changed_at=now(), updated_at=now(){extra_sql} where id=%s returning *",
                       (to, *extra_args, appt_id)).fetchone()
-    return r
+        extra = after(c, r) if after else None
+    return (r, extra) if after else r
 
 
 @router.post("/appointments/{appt_id}/confirm")
@@ -43,9 +45,9 @@ def confirm(appt_id: int):
 @router.post("/appointments/{appt_id}/cancel")
 def cancel(appt_id: int, body: CancelIn | None = None):
     reason = ((body.reason if body else "") or "").strip()[:100]
-    r = _move(appt_id, ("booked", "confirmed"), "cancelled", "확인대기·예약확정 상태만 취소할 수 있어요",
-              ", cancel_reason=%s", (reason,))
-    return {"data": out(r, full_phone=True), "meta": {"offer": None}}  # 5단계: 첫 대기자 제안 정보
+    r, offer = _move(appt_id, ("booked", "confirmed"), "cancelled", "확인대기·예약확정 상태만 취소할 수 있어요",
+                     ", cancel_reason=%s", (reason,), after=lambda c, r: offer_next(c, r["slot"]))
+    return {"data": out(r, full_phone=True), "meta": {"offer": offer}}  # 같은 시간 첫 대기자에게 자동 제안 (core._offer_next)
 
 
 @router.post("/appointments/{appt_id}/complete")
@@ -63,9 +65,13 @@ def noshow(appt_id: int):
 @router.post("/jobs/tick")
 def tick():
     """주기 작업. GitHub Actions(10분마다)와 화면을 열 때 호출. 여러 번 불려도 결과가 같다(멱등).
-    지금은 노쇼 판정만. 6단계에서 알림 발송, 5단계에서 제안 만료가 더해진다."""
+    노쇼 판정 + 대기자 제안 만료(core.expire_offers). 6단계에서 알림 발송이 더해진다."""
     now = now_slot()
     with db.tx() as c:
         n = c.execute("update appts set status='noshow', status_changed_at=now(), updated_at=now() "
                       "where status in ('booked','confirmed') and slot <= %s", (now,)).rowcount
-    return {"data": {"now": now, "noshowMarked": n}, "meta": {}}
+        e = expire_due(c)
+        # 시간이 지난 제안·대기는 정리 (지난 시간은 제안하지 않는다)
+        c.execute("update appts set status='cancelled', status_changed_at=now(), updated_at=now(), cancel_reason='시간 지남' where status='offered' and slot <= %s", (now,))
+        c.execute("update waitlist set status='expired' where status in ('waiting','offered') and slot <= %s", (now,))
+    return {"data": {"now": now, "noshowMarked": n, "offersExpired": e}, "meta": {}}

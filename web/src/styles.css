@@ -170,3 +170,26 @@ textarea.inp{height:auto;min-height:92px;padding:12px 14px;resize:vertical;line-
 .btn.danf{background:var(--danger);color:#fff}
 .btn:disabled{opacity:.45}
 .done-note{display:flex;align-items:center;gap:8px;background:var(--canvas);border-radius:14px;padding:12px 14px;font-size:14px;color:var(--muted);margin-top:4px}
+
+/* ===== 5단계: 대기자 ===== */
+.infobox{display:flex;gap:10px;align-items:flex-start;background:var(--primary-soft);color:var(--primary-strong);border-radius:16px;padding:12px 14px;font-size:13px;margin:4px 0 14px}
+.infobox svg{width:20px;height:20px;flex-shrink:0;margin-top:1px}.infobox p{color:inherit}
+.wgroup{padding:14px 16px 6px}
+.whead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:10px}
+.whead b{display:block;font-size:16px}.whead small{font-size:13px;color:var(--muted)}.whead em{font-style:normal;color:var(--warning);font-weight:700}
+.go{height:36px;padding:0 14px;border-radius:12px;background:var(--warning-soft);color:var(--warning);font-weight:700;font-size:13px;white-space:nowrap}
+.go:disabled{opacity:.5}
+.wrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border);width:100%;text-align:left;min-height:56px}
+.wrow .no{width:28px;height:28px;border-radius:10px;background:var(--warning-soft);color:var(--warning);font-weight:800;font-size:13px;display:grid;place-items:center;flex-shrink:0}
+.wrow .no.off{background:var(--canvas);color:#A3ACB8}
+.wrow .nm{flex:1;min-width:0}.wrow .nm b{font-size:15px}.wrow .nm p{font-size:12px;color:var(--muted)}
+.wrow > svg{width:18px;height:18px;color:var(--muted)}
+.card > .wrow:first-child{border-top:0}
+.center{text-align:center}
+.ring{position:relative;width:160px;height:160px;margin:10px auto 12px}
+.ring .rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .rc b{font-size:24px;font-weight:800;letter-spacing:-.5px}.ring .rc span{font-size:12px;color:var(--muted)}
+.who{display:block;font-size:20px}
+.sec small{font-size:12px;color:var(--muted);font-weight:500}
+.bubble{background:#FFF;border-radius:6px 18px 18px 18px;padding:12px 14px;font-size:14px;box-shadow:var(--sh);margin-bottom:14px;max-width:92%;line-height:1.5}
+.row2{display:flex;gap:8px;margin-bottom:6px}.row2 .btn{flex:1;height:54px}

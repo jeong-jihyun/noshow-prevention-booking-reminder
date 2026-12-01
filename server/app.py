@@ -10,9 +10,10 @@ from noshow import core  # 기존 로직 재사용
 from . import db, errors
 from .appointments import router as appointments_router
 from .status import router as status_router
+from .waitlist import router as waitlist_router
 
 KST = timezone(timedelta(hours=9))
-VERSION = "0.4.0-step4"
+VERSION = "0.5.0-step5"
 
 app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
@@ -20,6 +21,7 @@ app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], a
 errors.install(app)
 app.include_router(appointments_router)
 app.include_router(status_router)
+app.include_router(waitlist_router)
 
 
 @app.get("/api/v1/health")

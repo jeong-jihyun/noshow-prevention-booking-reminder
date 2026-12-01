@@ -18,10 +18,11 @@ export default function AppointmentDetail({ id }: { id: number }) {
   useEffect(load, [load])
   const close = useCallback(() => setSheet(null), [])
 
-  async function run(fn: () => Promise<{ data: Appt }>, ok: string) {
+  async function run(fn: () => Promise<{ data: Appt; meta?: { offer?: { id: number; customerName: string } | null } }>, ok: string) {
     setBusy(true)
     try {
       const r = await fn()
+      if (r.meta?.offer) { setSheet(null); toast(`${ok} · ${r.meta.offer.customerName}님에게 빈자리를 제안했어요`); nav(`wait/offer/${r.meta.offer.id}`); return }
       setA(prev => ({ ...r.data, reminders: prev?.reminders }))
       setSheet(null); toast(ok)
     } catch (e) {
@@ -77,13 +78,19 @@ export default function AppointmentDetail({ id }: { id: number }) {
           <div className="dock"><button className="btn ghost wide" disabled={busy} onClick={() => run(() => api.complete(id), '방문완료로 되돌렸어요')}>실제로 왔어요 · 방문완료로 되돌리기</button></div>
         </>
       )}
+      {a.status === 'offered' && (
+        <>
+          <div className="done-note"><Icon name="clock" />대기자에게 빈자리를 제안하고 답을 기다리는 중이에요.</div>
+          <div className="dock"><button className="btn pri wide" onClick={() => nav('wait')}>대기자 화면에서 진행하기</button></div>
+        </>
+      )}
       {(a.status === 'done' || a.status === 'cancelled') && (
         <div className="done-note"><Icon name="check" />{a.status === 'done' ? '방문완료된 예약이에요.' : '취소된 예약이에요. 같은 시간에 새 예약을 받을 수 있어요.'}</div>
       )}
 
       <Sheet open={sheet === 'cancel'} onClose={close} label="예약 취소 확인">
         <h3>{a.customerName}님 예약을 취소할까요?</h3>
-        <p>{l.md}({l.wd}) {a.slotAt.slice(11)} 시간이 비게 됩니다. 대기자 자동 제안은 5단계에서 연결돼요.</p>
+        <p>{l.md}({l.wd}) {a.slotAt.slice(11)} 시간이 비면, 이 시간 대기자가 있을 경우 <b>첫 번째 분께 자동으로 제안</b>해요.</p>
         <div className="reasons" role="group" aria-label="취소 사유">
           {REASONS.map(r => <button key={r} className={`fchip ${reason === r ? 'on' : ''}`} aria-pressed={reason === r} onClick={() => setReason(reason === r ? '' : r)}>{r}</button>)}
         </div>
