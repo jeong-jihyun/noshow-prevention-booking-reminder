@@ -13,6 +13,8 @@ import { api } from './api'
 import { ShopProvider, ShopSwitch } from './shop'
 import { Customers, CustomerDetailView } from './screens/Customers'
 import Scan from './screens/Scan'
+import Notifications from './screens/Notifications'
+import Settings from './screens/Settings'
 import { Icon as Ic } from './icons'
 
 /* docs UI 설계서 2장: 하단 탭 6개 (홈/예약/대기자/알림/분석/설정) */
@@ -39,7 +41,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(parse)
   const tab = route.tab
   // 화면을 열 때 자동 처리 한 번 (노쇼 판정 등). 실패해도 화면에는 영향 없음
-  useEffect(() => { api.tick().catch(() => {}) }, [])
+  useEffect(() => { api.tick().then(() => window.dispatchEvent(new Event('ticked'))).catch(() => {}) }, [])  // 끝나면 화면들이 새로 읽음
   useEffect(() => {
     const on = () => { setRoute(parse()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', on)
@@ -92,5 +94,7 @@ function Screen({ r, cur }: { r: Route; cur: (typeof TABS)[number] }) {
     if (a === 'offer' && b && /^\d+$/.test(b)) return <Offer id={Number(b)} />
     return <Waitlist />
   }
+  if (r.tab === 'noti') return <Notifications />
+  if (r.tab === 'settings') return <Settings />
   return <Placeholder tab={cur} />
 }
