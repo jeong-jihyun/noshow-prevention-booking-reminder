@@ -388,3 +388,19 @@ b.bad{color:var(--danger)}
 .qdone.called{background:var(--warning-soft)}.qdone.called .qbig{color:var(--warning)}
 .qmsg{font-size:18px;font-weight:800;margin-bottom:4px}
 .qdone.cancelled .qbig,.qdone.noshow .qbig,.qdone.seated .qbig{color:#A3ACB8}
+
+/* 9단계 보완: 고객 자동완성·손님 신청 표시 */
+.csug{margin:-6px 0 8px;background:var(--surface);border:1.5px solid var(--primary-soft);border-radius:14px;padding:6px}
+.csug > small{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--primary);font-weight:700;padding:4px 6px}.csug > small svg{width:14px;height:14px}
+.crow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 8px;border-radius:10px}
+.crow:active{background:var(--primary-soft)}.crow b{font-size:14px}.crow span{font-size:13px;color:var(--muted)}.crow em{font-style:normal;font-size:11px;color:#A3ACB8;margin-left:auto}
+.ksug{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:-4px 0 10px}.ksug .fchip{border-color:var(--primary);color:var(--primary)}
+.srcb{font-size:11px;font-weight:700;color:var(--primary);background:var(--primary-soft);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+
+.shopcard{padding:16px}.shopcard .sh{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.shopcard .si{width:44px;height:44px;border-radius:14px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;flex-shrink:0}
+.shopcard b{display:block;font-size:17px}.shopcard small{font-size:12px;color:var(--muted)}
+.shopcard .row2{margin:0}.shopcard .row2 .btn{height:48px}
+.dock.solo{bottom:calc(var(--tab-h) + var(--safe-b) + 8px)}.dock.solo .btn{flex:1}
+.fchip:disabled{opacity:.35}
+.kopts{gap:6px}.kopts .fchip{height:34px;padding:0 11px;font-size:13px}

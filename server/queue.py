@@ -13,6 +13,7 @@ from . import db
 from .appointments import mask, norm_phone
 from .clock import now_kst
 from .errors import ApiError
+from .custdb import touch
 from .shops import get_shop
 
 router = APIRouter(prefix="/api/v1/queue", tags=["현장 순번"])
@@ -92,6 +93,7 @@ def register(c, body: QueueIn, source: str) -> tuple[dict, bool]:
     r = c.execute("""insert into queue(shop_id,qdate,number,phone,name,party,service,source,token)
         values(%s,%s,%s,%s,%s,%s,%s,%s,%s) returning *""",
                   (sh["id"], d, n, p, name, body.party if sh["party_enabled"] else 1, body.service, source, secrets.token_urlsafe(9))).fetchone()
+    touch(c, sh["id"], p, name)
     return r, False
 
 

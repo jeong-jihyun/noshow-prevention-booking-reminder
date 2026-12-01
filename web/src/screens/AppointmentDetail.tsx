@@ -48,7 +48,7 @@ export default function AppointmentDetail({ id }: { id: number }) {
   const active = a.status === 'booked' || a.status === 'confirmed'
   const ticketUrl = a.checkinToken ? `${VISITOR_BASE}/#ticket/${a.checkinToken}` : ''
   async function shareTicket() {
-    const text = `[${a!.customerName}님 예약] 방문하면 카운터에서 QR을 보여 주세요\n${ticketUrl}\n\n내 예약 전체 보기: ${VISITOR_BASE}\n휴대폰 번호 + 예약 코드 ${a!.accessCode}`
+    const text = `[${a!.customerName}님 예약] 방문하면 카운터에서 QR을 보여 주세요\n${ticketUrl}\n\n내 예약 전체 보기(휴대폰 번호만 넣으면 돼요): ${VISITOR_BASE}/#me`
     try {
       if (navigator.share) { await navigator.share({ title: '예약 안내', text }); return }
       await navigator.clipboard.writeText(text); toast('손님 안내 글(QR 링크·예약 코드)을 복사했어요 · 카톡·문자로 보내 주세요')
@@ -61,7 +61,7 @@ export default function AppointmentDetail({ id }: { id: number }) {
       <div className="card">
         <div className="dhead"><div><button className="namelink" onClick={() => a.phone && nav(`appts/customers/${a.phone.replace(/-/g, '')}`)}>{a.customerName}<Icon name="chev" /></button>{a.phone && <a href={`tel:${tel}`} className="tel"><Icon name="phone" />{a.phone}</a>}</div><Badge s={a.status} /></div>
         <div className="row"><span>예약일시</span><b>{l.md}({l.wd}) {a.slotAt.slice(11)}</b></div>
-        {a.accessCode && <div className="row"><span>방문자 앱 코드</span><b className="code">{a.accessCode}</b></div>}
+        {a.source === 'visitor' && <div className="row"><span>들어온 길</span><b>손님이 직접 신청 · 확인해 주세요</b></div>}
         <div className="row"><span>QR 방문 확인</span><b>{a.checkedInAt ? `${a.checkedInAt.slice(11, 16)} 확인됨` : `${winFrom.slice(11)} ~ ${winTo.slice(11)} 가능`}</b></div>
         {(() => { const sh = shops.find(x => x.id === a.shopId); return <>
           <div className="row"><span>매장</span><b>{sh?.name ?? '-'}</b></div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, dayLabel, WSTATUS, type Customer, type CustomerDetail } from '../api'
 import { Icon } from '../icons'
-import { back, Badge, ErrorBox, nav, Skeleton, SubBar } from '../ui'
+import { back, Badge, ErrorBox, nav, Skeleton, SubBar, toast } from '../ui'
 import { useShop } from '../shop'
 
 /* 손님 명부: 예약 손님 + 대기 손님을 번호로 묶어 매장별로 본다 */
@@ -31,7 +31,7 @@ export function Customers() {
         <button key={c.key} className="card cust tap" onClick={() => nav(`appts/customers/${c.key}`)}>
           <span className="av">{c.name.slice(0, 1)}</span>
           <div className="bd"><b>{c.name}</b>{c.warn && <span className="badge b-err warnb">주의</span>}<p>{c.phoneMasked}{c.lastVisit ? ` · 최근 방문 ${dayLabel(c.lastVisit.slice(0, 10)).md}` : ''}</p>
-            <div className="ctags"><span>예약 {c.appointments}</span><span>대기 {c.waits}</span><span>QR 방문 {c.qrVisits}</span>{c.noshow > 0 && <span className="bad">노쇼 {c.noshow}</span>}</div>
+            <div className="ctags"><span>예약 {c.appointments}</span><span>대기 {c.waits}</span>{!!c.queues && <span>순번 {c.queues}</span>}<span>QR 방문 {c.qrVisits}</span>{c.noshow > 0 && <span className="bad">노쇼 {c.noshow}</span>}</div>
           </div>
           <Icon name="chev" />
         </button>
@@ -62,6 +62,7 @@ export function CustomerDetailView({ k }: { k: string }) {
         </div>
         {d.warn && <div className="done-note warn"><Icon name="alert" />노쇼가 {d.noshow}번 있었던 손님이에요. 예약 전 한 번 더 확인해 주세요.</div>}
       </div>
+      <MemoBox shopId={shop!.id} k={k} memo={d.memo || ''} />
       <div className="row2" style={{ margin: '4px 0 6px' }}>
         <button className="btn ghost" onClick={() => nav(`wait/new?${new URLSearchParams({ name: d.name, phone: d.phone })}`)}>대기 등록</button>
         <button className="btn pri" onClick={() => nav(`appts/new?${new URLSearchParams({ name: d.name, phone: d.phone })}`)}>새 예약</button>
@@ -81,5 +82,23 @@ export function CustomerDetailView({ k }: { k: string }) {
           return <div key={w.id} className="hrow"><div><b>{l.md}({l.wd}) {w.timeFrom}~{w.timeTo}</b><p>{w.staff || '아무나'}{w.service ? ` · ${w.service}` : ''}</p></div><span className={`badge ${WSTATUS[w.status].cls}`}>{WSTATUS[w.status].label}</span></div>
         })}</div>}
     </>
+  )
+}
+
+/** 매장만 보는 손님 메모 (이 매장 고객 DB에만 저장) */
+function MemoBox({ shopId, k, memo }: { shopId: number; k: string; memo: string }) {
+  const [v, setV] = useState(memo)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setV(memo), [memo])
+  async function save() {
+    setBusy(true)
+    try { await api.custPatch(shopId, k, { memo: v.trim() }); toast('메모를 저장했어요') } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="card">
+      <label htmlFor="cm" style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>매장 메모 <span className="opt">손님에게는 안 보여요</span></label>
+      <textarea id="cm" className="inp" style={{ marginTop: 6 }} rows={2} maxLength={300} value={v} placeholder="예: 창가 자리 선호, 두피 민감" onChange={e => setV(e.target.value)} />
+      {v.trim() !== memo && <button className="btn sec2 wide" style={{ marginTop: 8 }} disabled={busy} onClick={save}>메모 저장</button>}
+    </div>
   )
 }

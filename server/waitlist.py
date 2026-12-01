@@ -17,6 +17,7 @@ from . import db
 from .appointments import mask, norm_phone, validate
 from .clock import now_kst, now_slot
 from .errors import ApiError
+from .custdb import touch
 from .shops import check_items, get_shop
 
 router = APIRouter(prefix="/api/v1/waitlist", tags=["대기자"])
@@ -196,6 +197,7 @@ def join(body: WaitIn):
         r = c.execute("insert into waitlist(shop_id,name,phone,wait_date,time_from,time_to,service,staff,slot,consent_at) "
                       "values(%s,%s,%s,%s,%s,%s,%s,%s,%s,now()) returning *",
                       (body.shopId, body.customerName.strip(), phone, d, tf, tt, body.service, body.staff, f"{d} {tf}")).fetchone()
+        touch(c, body.shopId, phone, body.customerName)
         order = _order(c, r)
     return {"data": w_out(r, order, sh), "meta": {}}
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, ApiErr, hyphen, nowSlot, PHONE_RE, todayKst } from '../api'
 import { back, nav, SubBar, toast } from '../ui'
 import { Chips, useShop } from '../shop'
+import { CustSuggest } from '../cust'
 
 /* 대기 등록 폼 — 희망 날짜 + 시간 범위(시작~끝) + 담당자(아무나 가능) + 항목 */
 export default function WaitForm({ preset }: { preset: URLSearchParams }) {
@@ -15,6 +16,7 @@ export default function WaitForm({ preset }: { preset: URLSearchParams }) {
   const [consent, setConsent] = useState(false)
   const [server, setServer] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [cq, setCq] = useState('')
   const e: Record<string, string> = {
     customerName: !f.customerName.trim() ? '이름을 입력해 주세요' : '',
     phone: !PHONE_RE.test(f.phone) ? '010-0000-0000 형식으로 입력해 주세요' : '',
@@ -41,10 +43,11 @@ export default function WaitForm({ preset }: { preset: URLSearchParams }) {
     <form className="form" noValidate onSubmit={ev => { ev.preventDefault(); save() }}>
       <SubBar title="대기자 등록" onBack={() => back('wait')} />
       <div className="field"><label htmlFor="wn">고객명 <em>*</em></label>
-        <input id="wn" className={`inp ${msg('customerName') ? 'err' : ''}`} value={f.customerName} placeholder="홍길동" autoComplete="off" onChange={ev => set('customerName', ev.target.value)} />
+        <input id="wn" className={`inp ${msg('customerName') ? 'err' : ''}`} value={f.customerName} placeholder="홍길동" autoComplete="off" onChange={ev => { set('customerName', ev.target.value); setCq(ev.target.value) }} />
         <p className="msg">{msg('customerName')}</p></div>
       <div className="field"><label htmlFor="wp">휴대폰 <em>*</em></label>
-        <input id="wp" className={`inp ${msg('phone') ? 'err' : ''}`} value={f.phone} inputMode="tel" placeholder="010-0000-0000" autoComplete="off" onChange={ev => set('phone', hyphen(ev.target.value))} />
+        <input id="wp" className={`inp ${msg('phone') ? 'err' : ''}`} value={f.phone} inputMode="tel" placeholder="010-0000-0000" autoComplete="off" onChange={ev => { set('phone', hyphen(ev.target.value)); setCq(ev.target.value) }} />
+        <CustSuggest shopId={shop?.id} q={cq} onPick={c => { set('customerName', c.name || f.customerName); set('phone', c.phone); setCq('') }} />
         <p className="msg">{msg('phone')}</p></div>
       <div className="field"><label htmlFor="wd">희망 날짜 <em>*</em></label>
         <input id="wd" type="date" className="inp" value={f.date} min={todayKst()} onChange={ev => set('date', ev.target.value)} /></div>

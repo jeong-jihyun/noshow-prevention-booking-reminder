@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { api, hyphen, type QInfo, type QItem, type QTicket } from '../api'
+import { api, hyphen, myPhone, type QInfo, type QItem, type QTicket } from '../api'
 import { Icon } from '../icons'
 import { toast } from '../ui'
 
@@ -14,7 +14,7 @@ export function QueueJoin({ shopId }: { shopId: number }) {
   const kiosk = kioskMode()
   const [info, setInfo] = useState<QInfo | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [d, setD] = useState('010')
+  const [d, setD] = useState(() => (kiosk ? '010' : (myPhone.get().replace(/\D/g, '') || '010')))
   const [party, setParty] = useState(2)
   const [consent, setConsent] = useState(false)
   const [warn, setWarn] = useState('')
@@ -44,6 +44,7 @@ export function QueueJoin({ shopId }: { shopId: number }) {
       if (kiosk) { setDone(r.data); window.clearTimeout(timer.current); timer.current = window.setTimeout(reset, 12000) }
       else {
         try { localStorage.setItem(MINE, JSON.stringify({ shopId, token: r.data.token, date: r.data.date })) } catch { /* 무시 */ }
+        myPhone.set(hyphen(d))
         location.hash = `qt/${r.data.token}`
       }
     } catch (e) { setWarn((e as Error).message) } finally { setBusy(false) }

@@ -5,9 +5,9 @@ export const VISITOR_BASE = ((import.meta.env.VITE_VISITOR_BASE as string | unde
 
 export type Status = 'booked' | 'confirmed' | 'cancelled' | 'offered' | 'done' | 'noshow'
 export type Industry = 'salon' | 'clinic' | 'restaurant' | 'bank' | 'public' | 'etc'
-export type Shop = { id: number; name: string; industry: Industry; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number; sendFailTest: boolean; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean }
+export type Shop = { id: number; name: string; industry: Industry; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; template: string; remindHoursBefore: number[]; offerValidMinutes: number; sendFailTest: boolean; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean; openTime: string; closeTime: string; slotMinutes: number; industryLabel?: string }
 export type ShopEdit = Partial<Omit<Shop, 'id'>>
-export type Preset = { industry: Industry; label: string; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean }
+export type Preset = { industry: Industry; label: string; serviceLabel: string; staffLabel: string; services: string[]; staff: string[]; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean; openTime: string; closeTime: string; slotMinutes: number }
 export type QStatus = 'waiting' | 'called' | 'seated' | 'noshow' | 'cancelled'
 export type QItem = { id: number; number: number; date: string; name: string; label: string; phoneMasked?: string; party: number; service: string; status: QStatus; source: 'staff' | 'kiosk' | 'qr'; token: string; createdAt: string; calledAt: string | null; ahead?: number }
 export type QInfo = { shop: { id: number; name: string; industry: Industry }; queueEnabled: boolean; partyEnabled: boolean; serviceLabel: string; services: string[]; waiting: number; lastCalled: number | null }
@@ -18,7 +18,7 @@ export const QSTATUS: Record<QStatus, { label: string; cls: string }> = {
 }
 export type Appt = {
   id: number; shopId: number; service: string; staff: string; customerName: string; phone?: string; phoneMasked: string; slotAt: string
-  status: Status; note: string; cancelReason?: string; consentAt?: string | null; checkedInAt?: string | null; checkinToken?: string; accessCode?: string; createdAt: string; updatedAt: string
+  status: Status; note: string; cancelReason?: string; consentAt?: string | null; checkedInAt?: string | null; checkinToken?: string; accessCode?: string; createdAt: string; updatedAt: string; source?: 'staff' | 'visitor'
   reminders?: { hours: number; sentAt: string }[]
 }
 export type WStatus = 'waiting' | 'offered' | 'accepted' | 'declined' | 'expired'
@@ -26,7 +26,7 @@ export type WEntry = { id: number; shopId: number; customerName: string; phoneMa
 export type WGroup = { date: string; entries: WEntry[] }
 export type Offer = WEntry & { offerValidMinutes: number; staffLabel: string; serviceLabel: string; next: WEntry[] }
 export type Summary = { today: string; waitingToday: number; waitingAll: number; offering: number; filledToday: number; openSlots: number }
-export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; qrVisits: number; noshow: number; noshowRate: number | null; warn: boolean; lastVisit: string | null; lastActivity: string }
+export type Customer = { key: string; name: string; phoneMasked: string; appointments: number; waits: number; done: number; qrVisits: number; noshow: number; noshowRate: number | null; warn: boolean; queues?: number; memo?: string; lastVisit: string | null; lastActivity: string }
 export type StatCount = { done: number; noshow: number; noshowRate: number | null }
 export type NoshowStats = {
   period: { from: string; to: string }
@@ -89,6 +89,9 @@ export const api = {
   decline: (id: number) => req<WEntry>(`/api/v1/waitlist/offers/${id}/decline`, { method: 'POST' }),
   customers: (shopId: number, q: string) => req<Customer[]>(`/api/v1/customers?shopId=${shopId}&q=${encodeURIComponent(q)}`),
   noshowStats: (shopId: number, from: string, to: string) => req<NoshowStats>(`/api/v1/analytics/noshow?${new URLSearchParams({ shopId: String(shopId), dateFrom: from, dateTo: to })}`),
+  custSearch: (shopId: number, q: string) => req<(Customer & { phone: string })[]>(`/api/v1/customers/search?${new URLSearchParams({ shopId: String(shopId), q })}`),
+  custPatch: (shopId: number, key: string, b: { name?: string; memo?: string }) => req<CustomerDetail>(`/api/v1/customers/${key}?shopId=${shopId}`, { method: 'PATCH', body: JSON.stringify(b) }),
+  reapplyPreset: (id: number) => req<Shop>(`/api/v1/shops/${id}/apply-preset`, { method: 'POST' }),
   customer: (shopId: number, key: string) => req<CustomerDetail>(`/api/v1/customers/${key}?shopId=${shopId}`),
   checkin: (code: string, shopId?: number) => req<Appt>('/api/v1/checkin', { method: 'POST', body: JSON.stringify({ code, shopId }) }),
   pubTicket: (token: string) => req<Ticket>(`/api/v1/public/tickets/${token}`),
@@ -151,11 +154,24 @@ export const PHONE_RE = /^01[016789]-?\d{3,4}-?\d{4}$/
 export function nowSlot() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') }
 
 /* ===== 방문자 앱 ===== */
-export type VAppt = { id: number; shop: { id: number; name: string; industry: string; serviceLabel: string; staffLabel: string }; customerName: string; slotAt: string; service: string; staff: string; status: Status; checkinToken: string | null; checkedInAt: string | null; windowFrom: string; windowTo: string; canConfirm: boolean; canCancel: boolean }
+export type VAppt = { id: number; shop: { id: number; name: string; industry: string; serviceLabel: string; staffLabel: string }; customerName: string; slotAt: string; service: string; staff: string; status: Status; checkinToken: string | null; checkedInAt: string | null; windowFrom: string; windowTo: string; requested?: boolean; canConfirm: boolean; canCancel: boolean }
 export type VOffer = { id: number; shop: { id: number; name: string }; slotAt: string; staff: string; staffLabel: string; service: string; expiresAt: string }
 export type VWait = { id: number; shop: { id: number; name: string }; date: string; timeFrom: string; timeTo: string; staff: string }
-export type VMe = { name: string; upcoming: VAppt[]; past: VAppt[]; shops: { id: number; name: string; industry: string }[]; offers: VOffer[]; waits: VWait[] }
+export type VMe = { name: string; upcoming: VAppt[]; past: VAppt[]; shops: { id: number; name: string; industry: string }[]; offers: VOffer[]; waits: VWait[]; queues?: { token: string; shop: { id: number; name: string }; number: number; status: QStatus; ahead: number }[] }
 const VKEY = 'noshow.visitorToken'
+export type PShop = { id: number; name: string; industry: Industry; industryLabel: string; apptEnabled: boolean; queueEnabled: boolean; partyEnabled: boolean; serviceLabel: string; services: string[]; staffLabel: string; staff: string[]; openTime: string; closeTime: string; slotMinutes: number; waiting: number }
+export const myPhone = {
+  get: () => { try { return localStorage.getItem('noshow.myPhone') || '' } catch { return '' } },
+  set: (v: string) => { try { localStorage.setItem('noshow.myPhone', v) } catch { /* 무시 */ } },
+}
+export const papi = {
+  shops: (q = '') => req<PShop[]>(`/api/v1/public/shops?q=${encodeURIComponent(q)}`),
+  shop: (id: number) => req<PShop>(`/api/v1/public/shops/${id}/info`),
+  slots: (id: number, date: string, staff = '') => req<{ time: string; available: boolean }[]>(`/api/v1/public/shops/${id}/slots?${new URLSearchParams({ date, staff })}`),
+  book: (id: number, b: { customerName: string; phone: string; date: string; time: string; service: string; staff: string; party: number; note: string; consent: boolean }) =>
+    req<{ id: number; shop: { id: number; name: string }; slotAt: string; service: string; staff: string; staffLabel: string; status: Status; checkinToken: string }>(`/api/v1/public/shops/${id}/appointments`, { method: 'POST', body: JSON.stringify(b) }),
+  enter: (phone: string) => req<{ token: string; phone: string }>('/api/v1/public/enter', { method: 'POST', body: JSON.stringify({ phone }) }),
+}
 export const vtoken = {
   get: () => { try { return localStorage.getItem(VKEY) || '' } catch { return '' } },
   set: (t: string) => { try { t ? localStorage.setItem(VKEY, t) : localStorage.removeItem(VKEY) } catch { /* 저장 안 됨 */ } },

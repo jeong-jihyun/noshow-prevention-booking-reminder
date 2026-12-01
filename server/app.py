@@ -20,9 +20,10 @@ from .visitor import router as visitor_router
 from .replies import router as replies_router
 from .analytics import router as analytics_router
 from .queue import router as queue_router, pub as queue_pub
+from .booking import router as booking_router
 
 KST = timezone(timedelta(hours=9))
-VERSION = "0.9.0-step9"
+VERSION = "0.9.1-step9b"
 
 app = FastAPI(title="노쇼제로 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 origins = [o.strip() for o in os.environ.get("ALLOW_ORIGINS", "*").split(",") if o.strip()]
@@ -41,6 +42,7 @@ app.include_router(replies_router)
 app.include_router(analytics_router)
 app.include_router(queue_router)
 app.include_router(queue_pub)
+app.include_router(booking_router)
 
 
 @app.get("/api/v1/health")

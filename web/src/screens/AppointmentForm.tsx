@@ -3,6 +3,7 @@ import { api, ApiErr, hyphen, PHONE_RE, todayKst, type Appt } from '../api'
 import { Icon } from '../icons'
 import { back, ErrorBox, nav, Skeleton, SubBar, toast } from '../ui'
 import { Chips, useShop } from '../shop'
+import { CustSuggest } from '../cust'
 
 /* UI-03 예약 등록/수정 폼 — 폰 기본 날짜·시간 선택기 사용 (docs 디자인 시스템 4장) */
 type F = { customerName: string; phone: string; date: string; time: string; service: string; staff: string; note: string }
@@ -29,6 +30,7 @@ export default function AppointmentForm({ id, presetDate, preset }: { id?: numbe
   const [busy, setBusy] = useState(false)
   const [consent, setConsent] = useState(false)
   const [consentTouched, setConsentTouched] = useState(false)
+  const [cq, setCq] = useState('')
   const [taken, setTaken] = useState<{ time: string; name: string; id: number; staff: string }[]>([])
   const shopId = orig?.shopId ?? shop?.id
   const sh = useShop().shops.find(x => x.id === shopId) ?? shop
@@ -90,14 +92,15 @@ export default function AppointmentForm({ id, presetDate, preset }: { id?: numbe
       <div className="field">
         <label htmlFor="nm">고객명 <em>*</em></label>
         <input id="nm" className={`inp ${show('customerName') ? 'err' : ''}`} value={f.customerName} autoComplete="off" placeholder="홍길동"
-          onChange={e => set('customerName', e.target.value)} onBlur={() => setTouched(t => ({ ...t, customerName: true }))} />
+          onChange={e => { set('customerName', e.target.value); setCq(e.target.value) }} onBlur={() => setTouched(t => ({ ...t, customerName: true }))} />
         <p className="msg">{show('customerName')}</p>
       </div>
 
       <div className="field">
         <label htmlFor="ph">휴대폰 <em>*</em></label>
         <input id="ph" className={`inp ${show('phone') ? 'err' : ''}`} value={f.phone} inputMode="tel" autoComplete="off" placeholder="010-0000-0000"
-          onChange={e => set('phone', hyphen(e.target.value))} onBlur={() => setTouched(t => ({ ...t, phone: true }))} />
+          onChange={e => { set('phone', hyphen(e.target.value)); setCq(e.target.value) }} onBlur={() => setTouched(t => ({ ...t, phone: true }))} />
+        {!edit && <CustSuggest shopId={shopId} q={cq} onPick={c => { set('customerName', c.name || f.customerName); set('phone', c.phone); setCq('') }} />}
         <p className={`msg ${!show('phone') && PHONE_RE.test(f.phone) ? 'ok' : ''}`}>{show('phone') || (PHONE_RE.test(f.phone) ? '이 번호로 예약 알림이 가요' : '')}</p>
       </div>
 

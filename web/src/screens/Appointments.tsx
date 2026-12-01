@@ -74,7 +74,7 @@ export default function Appointments() {
         <button key={a.id} className="card appt tap" onClick={() => nav(`appts/${a.id}`)}>
           <div className="tm"><b>{a.slotAt.slice(11)}</b><span>{dayLabel(a.slotAt.slice(0, 10)).md}</span></div>
           <i className="vl" style={{ background: LINE[a.status] }} />
-          <div className="bd"><b>{a.customerName}</b><p>{[a.service, a.staff && `${a.staff}`, a.phoneMasked].filter(Boolean).join(' · ')}</p></div>
+          <div className="bd"><b>{a.customerName}{a.source === 'visitor' && <span className="srcb">손님 신청</span>}</b><p>{[a.service, a.staff && `${a.staff}`, a.phoneMasked].filter(Boolean).join(' · ')}</p></div>
           <Badge s={a.status} />
         </button>
       ))}

@@ -80,7 +80,8 @@ def v_out(r: dict) -> dict:
             "status": r["status"], "checkinToken": r["checkin_token"] if r["status"] in ("booked", "confirmed", "done") else None,
             "checkedInAt": r["checked_in_at"].isoformat(timespec="seconds") if r["checked_in_at"] else None,
             "windowFrom": start.strftime("%H:%M"), "windowTo": end.strftime("%H:%M"),
-            "canConfirm": r["status"] == "booked" and future, "canCancel": r["status"] in ("booked", "confirmed") and future}
+            "requested": r["status"] == "booked" and r.get("source") == "visitor",   # 손님이 신청 → 매장 확정 기다리는 중
+            "canConfirm": r["status"] == "booked" and future and r.get("source") != "visitor", "canCancel": r["status"] in ("booked", "confirmed") and future}
 
 
 Q = ("select a.*, s.name shop_name, s.industry, s.service_label, s.staff_label from appts a join shops s on s.id=a.shop_id "
@@ -103,6 +104,9 @@ def my_appointments(x_visitor_token: str | None = Header(default=None)):
                            "where replace(w.phone,'-','')=%s and w.status='offered' order by w.offer_expires", (p,)).fetchall()
         waits = c.execute("select w.*, s.name shop_name from waitlist w join shops s on s.id=w.shop_id where replace(w.phone,'-','')=%s "
                           "and w.status='waiting' and w.wait_date || ' ' || w.time_to > %s order by w.wait_date", (p, now_slot())).fetchall()
+        qs = c.execute("""select q.*, s.name shop_name, (select count(*) from queue x where x.shop_id=q.shop_id and x.qdate=q.qdate
+              and x.status='waiting' and x.number<q.number) ahead from queue q join shops s on s.id=q.shop_id
+            where q.phone=%s and q.qdate=%s order by q.created_at desc""", (p, now_slot()[:10])).fetchall()
     now = now_slot()
     up = sorted([v_out(r) for r in rows if r["slot"] > now and r["status"] in ("booked", "confirmed")], key=lambda x: x["slotAt"])
     past = [v_out(r) for r in rows if not (r["slot"] > now and r["status"] in ("booked", "confirmed"))]
@@ -115,7 +119,9 @@ def my_appointments(x_visitor_token: str | None = Header(default=None)):
     return {"data": {"name": mask_name(nm) if nm else "", "upcoming": up, "past": past, "shops": list(shops.values()),
                      "offers": [o_out(w) for w in offers],
                      "waits": [{"id": w["id"], "shop": {"id": w["shop_id"], "name": w["shop_name"]}, "date": w["wait_date"],
-                                "timeFrom": w["time_from"], "timeTo": w["time_to"], "staff": w["staff"]} for w in waits]}, "meta": {}}
+                                "timeFrom": w["time_from"], "timeTo": w["time_to"], "staff": w["staff"]} for w in waits],
+                     "queues": [{"token": q["token"], "shop": {"id": q["shop_id"], "name": q["shop_name"]}, "number": q["number"],
+                                 "status": q["status"], "ahead": q["ahead"] if q["status"] == "waiting" else 0} for q in qs]}, "meta": {}}
 
 
 def _my_offer(c, p: str, wid: int) -> dict:
@@ -169,6 +175,8 @@ def confirm(appt_id: int, x_visitor_token: str | None = Header(default=None)):
         r = _mine(c, p, appt_id)
         if r["status"] != "booked" or r["slot"] <= now_slot():
             raise ApiError(409, "INVALID_STATUS_TRANSITION", "확인할 수 있는 예약이 아니에요")
+        if r.get("source") == "visitor":
+            raise ApiError(409, "STORE_CONFIRM_REQUIRED", "손님이 신청한 예약은 매장이 확정해요")
         c.execute("update appts set status='confirmed', status_changed_at=now(), updated_at=now() where id=%s", (appt_id,))
         r = _mine(c, p, appt_id)
     return {"data": v_out(r), "meta": {}}

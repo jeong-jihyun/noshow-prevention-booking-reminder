@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from noshow import core
 from . import db
 from .errors import ApiError
+from .custdb import touch
 from .shops import check_items, get_shop
 
 router = APIRouter(prefix="/api/v1/appointments", tags=["예약"])
@@ -59,7 +60,8 @@ def out(r: dict, full_phone: bool = False) -> dict:
     if full_phone:
         o["phone"] = r["phone"]
         o["checkinToken"] = r.get("checkin_token")  # 손님 QR 화면 주소에 쓰는 코드 (매장 직원에게만)
-        o["accessCode"] = r.get("access_code")      # 방문자 앱 로그인 코드 4자리 (매장이 손님에게 알려 줌)
+        o["accessCode"] = r.get("access_code")      # (예전) 방문자 앱 로그인 코드
+    o["source"] = r.get("source", "staff")        # staff=매장 등록, visitor=손님 신청
     return o
 
 
@@ -126,6 +128,7 @@ def create_appt(body: ApptIn):
             items_or_raise(c, body.shopId, body.service, body.staff)
             r = c.execute("insert into appts(shop_id,name,phone,slot,service,staff,memo,consent_at) values(%s,%s,%s,%s,%s,%s,%s,now()) returning *",
                           (body.shopId, body.customerName.strip(), phone, body.slotAt, body.service, body.staff, body.note.strip())).fetchone()
+            touch(c, body.shopId, phone, body.customerName)
     except psycopg.errors.UniqueViolation:
         raise slot_taken()
     return {"data": out(r, full_phone=True), "meta": {}}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { api, hyphen, QSTATUS, VISITOR_BASE, type QItem } from '../api'
+import { api, hyphen, QSTATUS, VISITOR_BASE, type Customer, type QItem } from '../api'
 import { Icon } from '../icons'
 import { ErrorBox, Sheet, Skeleton, toast } from '../ui'
 import { useShop } from '../shop'
@@ -31,6 +31,14 @@ export default function Queue() {
   const [qrOpen, setQrOpen] = useState(false)
   const [warn, setWarn] = useState('')
   const busyRef = useRef(false)
+  const [sug, setSug] = useState<(Customer & { phone: string })[]>([])
+  // 단골 자동완성: 010 뒤로 3자리 이상 누르면 이 매장 손님 중 맞는 번호를 보여 준다 → 누르면 번호 완성
+  useEffect(() => {
+    if (!shop || d.length < 6 || d.length >= 11) { setSug([]); return }
+    let alive = true
+    const h = setTimeout(() => api.custSearch(shop.id, d).then(r => alive && setSug(r.data.filter(c => c.phone.replace(/\D/g, '').startsWith(d)).slice(0, 3))).catch(() => {}), 120)
+    return () => { alive = false; clearTimeout(h) }
+  }, [shop, d])
 
   const load = useCallback(() => {
     if (!shop) return
@@ -98,6 +106,7 @@ export default function Queue() {
           <b>{pretty || '010'}</b>
           <small>{warn || (ok ? 'Enter 또는 등록 버튼' : `${Math.max(0, 11 - d.length)}자리 더 누르세요`)}</small>
         </div>
+        {sug.length > 0 && <div className="ksug">{sug.map(c => <button key={c.key} type="button" className="fchip" onClick={() => { setD(c.phone.replace(/\D/g, '')); setName(''); setSug([]) }}><Icon name="users" />{c.name || '이름 없음'} {c.phone.slice(-9)}</button>)}</div>}
         {shop.partyEnabled && <div className="pick kopts" role="radiogroup" aria-label="인원">
           {[1, 2, 3, 4, 5, 6].map(n => <button key={n} type="button" role="radio" aria-checked={party === n} className={`fchip ${party === n ? 'on' : ''}`} onClick={() => setParty(n)}>{n === 6 ? '6명+' : `${n}명`}</button>)}
         </div>}

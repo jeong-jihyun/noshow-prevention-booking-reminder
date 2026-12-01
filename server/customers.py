@@ -3,6 +3,7 @@
 from typing import Optional
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from . import db
 from .appointments import mask, out as appt_out
@@ -14,21 +15,18 @@ from .waitlist import w_out
 router = APIRouter(prefix="/api/v1/customers", tags=["손님 명부"])
 
 SUMMARY_SQL = """
-with p as (
-  select regexp_replace(phone,'\\D','','g') k, name, created_at, 'a' src, status, slot, checked_in_at is not null qr from appts where shop_id=%(s)s and not (memo='대기자 제안' and status='cancelled')
-  union all
-  select regexp_replace(phone,'\\D','','g'), name, created_at, 'w', status, coalesce(offered_slot, wait_date||' '||time_from), false from waitlist where shop_id=%(s)s
-)
-select k,
-  (array_agg(name order by created_at desc))[1] as name,
-  count(*) filter (where src='a' and status not in ('offered')) as appts,
-  count(*) filter (where src='w') as waits,
-  count(*) filter (where src='a' and status='done') as done,
-  count(*) filter (where src='a' and status='noshow') as noshow,
-  max(slot) filter (where src='a' and status='done') as last_visit,
-  count(*) filter (where src='a' and status='done' and qr) as qr_visits,
-  max(created_at) as last_activity
-from p group by k
+select cu.phone k, cu.name, cu.memo, cu.created_at,
+  coalesce(a.appts,0) appts, coalesce(a.done,0) done, coalesce(a.noshow,0) noshow, a.last_visit, coalesce(a.qr,0) qr_visits,
+  coalesce(w.n,0) waits, coalesce(q.n,0) queues,
+  greatest(cu.updated_at, a.last_at, w.last_at, q.last_at) last_activity
+from customers cu
+left join (select regexp_replace(phone,'\\D','','g') k, count(*) filter (where status<>'offered') appts,
+    count(*) filter (where status='done') done, count(*) filter (where status='noshow') noshow,
+    max(slot) filter (where status='done') last_visit, count(*) filter (where status='done' and checked_in_at is not null) qr, max(created_at) last_at
+  from appts where shop_id=%(s)s and not (memo='대기자 제안' and status='cancelled') group by 1) a on a.k=cu.phone
+left join (select regexp_replace(phone,'\\D','','g') k, count(*) n, max(created_at) last_at from waitlist where shop_id=%(s)s group by 1) w on w.k=cu.phone
+left join (select phone k, count(*) n, max(created_at) last_at from queue where shop_id=%(s)s group by 1) q on q.k=cu.phone
+where cu.shop_id=%(s)s
 """
 
 
@@ -40,7 +38,8 @@ def _row(r: dict) -> dict:
     total = r["done"] + r["noshow"]
     return {"key": r["k"], "name": r["name"], "phoneMasked": mask(r["k"]), "appointments": r["appts"], "waits": r["waits"],
             "done": r["done"], "qrVisits": r["qr_visits"], "noshow": r["noshow"], "warn": r["noshow"] >= WARN_NOSHOW, "noshowRate": None if not total else round(100 * r["noshow"] / total, 1),
-            "lastVisit": r["last_visit"], "lastActivity": r["last_activity"].isoformat(timespec="seconds")}
+            "lastVisit": r["last_visit"], "lastActivity": r["last_activity"].isoformat(timespec="seconds"),
+            "queues": r["queues"], "memo": r["memo"]}
 
 
 @router.get("")
@@ -55,6 +54,36 @@ def list_customers(shopId: int = 1, q: Optional[str] = None, page: int = 1, page
                          args | {"l": pageSize, "o": (page - 1) * pageSize}).fetchall()
         total = c.execute(f"select count(*) n from ({SUMMARY_SQL}) t {where}", args).fetchone()["n"]
     return {"data": [_row(r) for r in rows], "meta": {"page": page, "pageSize": pageSize, "total": total}}
+
+
+@router.get("/search")
+def search(shopId: int = 1, q: str = ""):
+    """예약·대기·순번 등록 때 자동완성: 이름 일부나 번호 일부(뒤 4자리 등)로 이 매장 고객만 찾는다."""
+    q = q.strip()
+    dg = "".join(ch for ch in q if ch.isdigit())
+    if len(q) < 1 or (dg and len(dg) < 3):
+        return {"data": [], "meta": {}}
+    with db.tx() as c:
+        get_shop(c, shopId)
+        rows = c.execute(f"""select * from ({SUMMARY_SQL}) t where {'k like %(d)s' if dg else 'name ilike %(n)s'}
+            order by last_activity desc limit 8""", {"s": shopId, "d": f"%{dg}%", "n": f"%{q}%"}).fetchall()
+    return {"data": [_row(r) | {"phone": _phone(r["k"])} for r in rows], "meta": {}}
+
+
+class CustPatch(BaseModel):
+    name: Optional[str] = None
+    memo: Optional[str] = None
+
+
+@router.patch("/{key}")
+def patch_customer(key: str, body: CustPatch, shopId: int = 1):
+    k = "".join(ch for ch in key if ch.isdigit())
+    with db.tx() as c:
+        r = c.execute("update customers set name=coalesce(%s,name), memo=coalesce(%s,memo), updated_at=now() where shop_id=%s and phone=%s returning id",
+                      (body.name.strip()[:20] if body.name is not None else None, body.memo[:300] if body.memo is not None else None, shopId, k)).fetchone()
+    if not r:
+        raise ApiError(404, "RESOURCE_NOT_FOUND", "손님을 찾을 수 없습니다")
+    return customer(k, shopId)
 
 
 @router.get("/{key}")

@@ -9,9 +9,9 @@ import { IND, indIcon, useShop } from '../shop'
 const HOURS = [72, 48, 24, 12, 6, 3, 2, 1]
 const MINUTES = [10, 15, 20, 30, 60]
 const INDS: Industry[] = ['salon', 'clinic', 'restaurant', 'bank', 'public', 'etc']
-type Draft = Required<Pick<Shop, 'name' | 'industry' | 'serviceLabel' | 'staffLabel' | 'services' | 'staff' | 'template' | 'remindHoursBefore' | 'offerValidMinutes' | 'apptEnabled' | 'queueEnabled' | 'partyEnabled'>>
+type Draft = Required<Pick<Shop, 'name' | 'industry' | 'serviceLabel' | 'staffLabel' | 'services' | 'staff' | 'template' | 'remindHoursBefore' | 'offerValidMinutes' | 'apptEnabled' | 'queueEnabled' | 'partyEnabled' | 'openTime' | 'closeTime' | 'slotMinutes'>>
 const pick = (s: Shop): Draft => ({ name: s.name, industry: s.industry, serviceLabel: s.serviceLabel, staffLabel: s.staffLabel, services: s.services, staff: s.staff, template: s.template,
-  remindHoursBefore: s.remindHoursBefore, offerValidMinutes: s.offerValidMinutes, apptEnabled: s.apptEnabled, queueEnabled: s.queueEnabled, partyEnabled: s.partyEnabled })
+  remindHoursBefore: s.remindHoursBefore, offerValidMinutes: s.offerValidMinutes, apptEnabled: s.apptEnabled, queueEnabled: s.queueEnabled, partyEnabled: s.partyEnabled, openTime: s.openTime, closeTime: s.closeTime, slotMinutes: s.slotMinutes })
 
 function ListEdit({ label, items, onChange }: { label: string; items: string[]; onChange: (v: string[]) => void }) {
   const [v, setV] = useState('')
@@ -49,6 +49,7 @@ export default function Settings() {
   const [newOpen, setNewOpen] = useState(false)
   const [nn, setNn] = useState({ name: '', industry: '' as Industry | '' })
   const [nfe, setNfe] = useState<Record<string, string>>({})
+  const [indAsk, setIndAsk] = useState<Industry | 'again' | null>(null)
 
   useEffect(() => { if (shop) { setF(pick(shop)); setFe({}) } }, [shop])
   useEffect(() => { api.presets().then(r => setPresets(r.data)).catch(() => {}) }, [])
@@ -68,13 +69,14 @@ export default function Settings() {
   const dirty = Object.keys(changed).length > 0
 
   if (!shop || !f) return null
-  const preset = presets.find(p => p.industry === f.industry)
 
-  function fillPreset() {
-    if (!preset) return
-    setF(x => x && ({ ...x, serviceLabel: preset.serviceLabel, staffLabel: preset.staffLabel, services: preset.services, staff: preset.staff,
-      apptEnabled: preset.apptEnabled, queueEnabled: preset.queueEnabled, partyEnabled: preset.partyEnabled }))
-    toast(`${preset.label} 기본값을 채웠어요 · 저장을 눌러야 반영돼요`)
+  // 업종 바꾸기 = 그 업종 기본값으로 통째 교체 (바로 저장). 고치던 다른 설정은 먼저 저장하게 한다
+  async function applyIndustry() {
+    if (!indAsk) return
+    try {
+      const r = indAsk === 'again' ? await api.reapplyPreset(shop!.id) : await api.patchShop(shop!.id, { industry: indAsk })
+      setIndAsk(null); reload(); toast(`${IND[r.data.industry]} 기본값으로 바꿨어요 · 필요하면 아래에서 고치세요`)
+    } catch (e) { toast((e as Error).message) }
   }
 
   async function save() {
@@ -106,8 +108,8 @@ export default function Settings() {
         <div className="field"><label htmlFor="sn">매장 이름</label>
           <input id="sn" className={`inp ${fe.name ? 'err' : ''}`} value={f.name} maxLength={40} onChange={e => set('name', e.target.value)} /><p className="msg">{fe.name}</p></div>
         <div className="field"><label>업종</label>
-          <div className="pick">{INDS.map(i => <button key={i} type="button" className={`fchip ${f.industry === i ? 'on' : ''}`} aria-pressed={f.industry === i} onClick={() => set('industry', i)}><Icon name={indIcon(i)} />{IND[i]}</button>)}</div>
-          {f.industry !== shop.industry && preset && <div className="done-note" style={{ marginTop: 10 }}><Icon name="alert" /><span>호칭·항목도 {preset.label}에 맞게 바꿀까요? <button type="button" className="linkbtn" onClick={fillPreset}>기본값 채우기</button></span></div>}
+          <div className="pick">{INDS.map(i => <button key={i} type="button" className={`fchip ${shop.industry === i ? 'on' : ''}`} aria-pressed={shop.industry === i} onClick={() => i !== shop.industry && setIndAsk(i)}><Icon name={indIcon(i)} />{IND[i]}</button>)}</div>
+          <p className="caption" style={{ marginTop: 8 }}>업종을 바꾸면 호칭·항목·담당·쓰는 방식·영업시간이 그 업종 기본값으로 한꺼번에 바뀌어요. <button type="button" className="linkbtn" onClick={() => setIndAsk('again')}>지금 업종 기본값 다시 채우기</button></p>
         </div>
       </div>
 
@@ -131,6 +133,15 @@ export default function Settings() {
       </div>
 
       {f.apptEnabled && <>
+        <h2 className="sec">영업시간 <small>손님 예약 신청에 쓰는 시간</small></h2>
+        <div className="card">
+          <div className="row2">
+            <div className="field" style={{ flex: 1 }}><label htmlFor="ot">여는 시간</label><input id="ot" type="time" className={`inp ${fe.openTime ? 'err' : ''}`} value={f.openTime} onChange={e => set('openTime', e.target.value)} /><p className="msg">{fe.openTime}</p></div>
+            <div className="field" style={{ flex: 1 }}><label htmlFor="ct">닫는 시간</label><input id="ct" type="time" className={`inp ${fe.closeTime ? 'err' : ''}`} value={f.closeTime} onChange={e => set('closeTime', e.target.value)} /><p className="msg">{fe.closeTime}</p></div>
+          </div>
+          <div className="field"><label>예약 간격</label>
+            <div className="pick">{[10, 15, 20, 30, 60].map(m => <button key={m} type="button" className={`fchip ${f.slotMinutes === m ? 'on' : ''}`} aria-pressed={f.slotMinutes === m} onClick={() => set('slotMinutes', m)}>{m}분</button>)}</div><p className="msg">{fe.slotMinutes}</p></div>
+        </div>
         <h2 className="sec">알림</h2>
         <div className="card">
           <div className="field"><label>예약 몇 시간 전에 알릴까요 <span className="opt">여러 개 선택</span></label>
@@ -160,6 +171,21 @@ export default function Settings() {
         <button className="btn ghost" onClick={() => { setF(pick(shop)); setFe({}) }}>되돌리기</button>
         <button className="btn pri" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
       </div>}
+
+      <Sheet open={!!indAsk} onClose={() => setIndAsk(null)} label="업종 바꾸기">
+        {indAsk && (() => { const p = presets.find(x => x.industry === (indAsk === 'again' ? shop.industry : indAsk)); return <>
+          <h3>{indAsk === 'again' ? `${IND[shop.industry]} 기본값 다시 채우기` : `${IND[shop.industry]} → ${IND[indAsk]}(으)로 바꾸기`}</h3>
+          <p>아래처럼 한꺼번에 바뀌어요. 지난 예약·손님 명부는 그대로 남아요.</p>
+          {p && <div className="card list" style={{ boxShadow: 'none', border: '1px solid var(--border)' }}>
+            <div className="hrow"><b>{p.serviceLabel}</b><p>{p.services.join(', ') || '없음'}</p></div>
+            <div className="hrow"><b>{p.staffLabel}</b><p>{p.staff.join(', ') || '나누지 않음'}</p></div>
+            <div className="hrow"><b>쓰는 방식</b><p>{[p.apptEnabled && '시간 예약', p.queueEnabled && '현장 순번', p.partyEnabled && '인원 수'].filter(Boolean).join(' + ')}</p></div>
+            <div className="hrow"><b>영업시간</b><p>{p.openTime}~{p.closeTime} · {p.slotMinutes}분 간격</p></div>
+          </div>}
+          {dirty && <p className="msg">저장 안 한 다른 설정은 사라져요.</p>}
+          <div className="btns"><button className="btn ghost" onClick={() => setIndAsk(null)}>그만두기</button><button className="btn pri" onClick={applyIndustry}>바꾸기</button></div>
+        </> })()}
+      </Sheet>
 
       <Sheet open={newOpen} onClose={() => setNewOpen(false)} label="새 매장 만들기">
         <h3>새 매장 만들기</h3>
